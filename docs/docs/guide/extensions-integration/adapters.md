@@ -124,21 +124,34 @@ Subclass `ModelAdapter`; it **registers itself automatically**
 (`__init_subclass__` -> `AdapterManager().register_adapter(cls)`):
 
 ```python
-from amrita_core.base.adapter import ModelAdapter
+from amrita_core.base.adapter import FeatureFlag, ModelAdapter
 
 
 class MyAdapter(ModelAdapter):
+    # Declare what this protocol can put on the wire. Unset means "nothing".
+    features = FeatureFlag(
+        input_multimodal=True,  # images may appear in user / system content
+        tool_result_multimodal=False,  # tool messages carry text only
+    )
+
     # Declare which protocol(s) this adapter serves.
     @staticmethod
     def get_adapter_protocol() -> str | tuple[str, ...]:
         return "my-provider"
 
     async def call_api(self, messages, **kwargs):
-        # Streaming: yield UniResponse chunks (content / reasoning / usage).
+        # Streaming; yield UniResponse chunks (content / reasoning / usage).
         ...
 
     async def call_tools(self, messages, tools, tool_choice=None, **kwargs):
-        # Tool-calling completion; return UniResponse[None, list[ToolCall] | None].
+        # Tool-calling completion; return UniResponse[str | None, list[ToolCall] | None].
+        ...
+
+    async def agentic_call_api(
+        self, messages, tools=None, tool_choice=None, **kwargs
+    ):
+        # Optional: stream text and tool calls from a single request.
+        # Implementing it means setting features.agentic_call = True.
         ...
 
     async def call_embed(self, texts, **kwargs):
@@ -171,16 +184,127 @@ agent = AgentRuntime(
 Set `__override__ = True` on the class to replace an already-registered
 adapter for the same protocol.
 
+### Capability declarations: `FeatureFlag`
+
+`features` is a frozen dataclass describing what the **protocol** — not the model —
+can carry. The gateway reads it before every request and decides whether this
+turn's payload goes out untouched, gets degraded, or is refused outright. Every
+flag defaults to `False`, so an adapter that declares nothing is treated as able
+to carry nothing.
+
+| Field                    | What `True` means                                                |
+| ------------------------ | ---------------------------------------------------------------- |
+| `agentic_call`           | `agentic_call_api()` is implemented (text and tool calls, one request) |
+| `input_multimodal`       | non-text blocks may appear in `user` / `system` content          |
+| `tool_result_multimodal` | non-text blocks may appear in `tool` content (tool results)      |
+| `fetch_models`           | `fetch_models()` is implemented (model catalogue)                |
+
+It is frozen, so assign the **whole object** in a subclass rather than mutating a
+field:
+
+```python
+class MyAdapter(ModelAdapter):
+    features = FeatureFlag(
+        agentic_call=True,
+        input_multimodal=True,
+        tool_result_multimodal=True,
+        fetch_models=True,
+    )
+```
+
+The flags describe the wire, not the model. Whether a given model understands an
+image cannot be decided reliably; whether a block may appear in the request can.
+
+**The legacy `supports_agentic_call`** field is deprecated since 1.4 but still
+works: a third-party adapter that only sets that boolean gets it translated into
+`features.agentic_call` at class creation, and the two attributes stay in sync.
+The translation touches that one bit only — inherited multimodal declarations are
+copied over, not reset to the default.
+
+### `agentic_call_api()`: text and tool calls in one request
+
+`call_api()` streams text only, and `call_tools()` returns tool calls without
+streaming, so driving an agent loop out of them costs two requests per round.
+`agentic_call_api()` is the third path: text fragments go out as they arrive, and
+the trailing `UniResponse` carries the assembled `tool_calls` — empty means the
+model gave a final answer instead of asking for another tool round.
+
+It is **optional**. Without it the base class raises `NotImplementedError` and
+callers fall back to the `call_api()` + `call_tools()` pair. An adapter that
+implements it must declare `agentic_call=True`, otherwise the gateway refuses the
+path before any request is sent.
+
+The built-in ReAct strategy takes this path under one condition only: the preset
+enables native thinking **and** the protocol adapter declares `agentic_call`.
+Everything else keeps the legacy route, unchanged.
+
+### Two switches that skip registration
+
+`__init_subclass__` registers every `ModelAdapter` subclass automatically. To opt
+out, mark the class:
+
+- `__abstract__ = True` — for base classes and intermediate templates;
+- `__no_register__ = True` — you just do not want the implicit registration; the
+  class can still be registered by hand.
+
+### `get_type()`: text generation or embeddings
+
+The gateway checks the type before sending: `call_completion` and
+`agentic_call_completion` require `"text-gen"`, `call_embedding` requires
+`"embed"`, and a mismatch raises `ValueError`. The default is `"text-gen"`, so an
+embedding-only adapter overrides it:
+
+```python
+@staticmethod
+def get_type() -> str | tuple[str, ...]:
+    return "embed"
+```
+
 **Contract checklist**:
 
-- Streaming: yield `UniResponse` chunks (content / reasoning / usage)
-- Return `reasoning_content` on assistant messages for thinking providers
+- Streaming: yield `UniResponse` chunks, or bare `str` / `MessageContent`;
+  reasoning travels inside `UniResponse.reasoning_content`, not as separate yields
+- For thinking providers also return `reasoning_signature` on assistant messages
+  and send it back next round (Claude requires the signature round-trip)
+- When implementing `agentic_call_api()`, make the trailing chunk carry the
+  assembled `tool_calls`
 - Expose `metadata.original_request_id` when the provider sends a trace id
+- If you declared `input_multimodal` / `tool_result_multimodal`, stop flattening
+  blocks into text yourself — the gateway already lets them through
+
+## How declarations shape the payload
+
+The gateway (`call_completion` / `tools_caller` / `agentic_call_completion`)
+reads the target adapter's `features` before every request, and non-text content
+takes one of two paths:
+
+- **Non-text blocks in a tool result** with `tool_result_multimodal` off mean the
+  request is **never sent**: `UnsupportedContentError` is raised instead. The
+  agent loop catches it, replaces those blocks with the error's `notice` on a
+  copy of the payload, and retries the round, so the model learns why the media
+  is missing and can return text or pick another tool. Sending the image as
+  "omitted" would let the model answer about something it never received.
+- **Non-text blocks in `user` / `system` messages** are still degraded: replaced
+  by a text note on a copy, with one warning per (protocol, payload kind). The
+  input already happened; aborting the turn helps nobody.
+
+Neither path mutates stored history, so the original blocks are still there if you
+later move to a stronger adapter. Preset fallback re-negotiates on every attempt,
+since the replacement preset may speak another protocol.
+
+When you build a payload yourself (custom strategies, replay, tests), apply the
+same rules with `filter_multimodal(context, adapter)` (import it as
+`from amrita_core import filter_multimodal`); it returns a new list and never
+mutates the originals.
+
+Details and the built-in declaration table live in
+[tool results](../concepts/tool.md#not-every-adapter-can-carry-every-block).
 
 ## Listing Models
 
-`fetch_models(preset)` is a class method on every adapter, so a model picker can
-ask the endpoint directly without building an instance:
+`fetch_models(preset)` is a class method, so a model picker can ask the endpoint
+directly without building an instance. The base class raises
+`NotImplementedError`, so check `features.fetch_models` before calling:
 
 ```python
 models = await OpenAIAdapter.fetch_models(preset)
@@ -189,9 +313,10 @@ for model in models:
 ```
 
 `OpenAIAdapter` and `OpenAIResponsesAdapter` read `GET /models`;
-`AnthropicAdapter` reads `GET /v1/models`. The capability is declared as
-`features.fetch_models` — check it before calling, since a compatible endpoint
-may not implement the route; that failure surfaces as `AdapterRequestError`.
+`AnthropicAdapter` reads `GET /v1/models`. A compatible endpoint may not
+implement the route; that failure surfaces as `AdapterRequestError`, not
+`NotImplementedError` — the former means the endpoint refuses, the latter that the
+adapter never implemented it.
 
 ## Errors
 
