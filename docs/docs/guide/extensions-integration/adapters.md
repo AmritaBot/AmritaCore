@@ -130,7 +130,7 @@ from amrita_core.base.adapter import FeatureFlag, ModelAdapter
 class MyAdapter(ModelAdapter):
     # Declare what this protocol can put on the wire. Unset means "nothing".
     features = FeatureFlag(
-        input_multimodal=True,  # images may appear in user / system content
+        input_multimodal=True,  # images may appear in non-tool messages
         tool_result_multimodal=False,  # tool messages carry text only
     )
 
@@ -195,7 +195,7 @@ to carry nothing.
 | Field                    | What `True` means                                                |
 | ------------------------ | ---------------------------------------------------------------- |
 | `agentic_call`           | `agentic_call_api()` is implemented (text and tool calls, one request) |
-| `input_multimodal`       | non-text blocks may appear in `user` / `system` content          |
+| `input_multimodal`       | non-text blocks may appear in non-tool messages (`user` / `system` / `assistant`) |
 | `tool_result_multimodal` | non-text blocks may appear in `tool` content (tool results)      |
 | `fetch_models`           | `fetch_models()` is implemented (model catalogue)                |
 
@@ -229,21 +229,26 @@ streaming, so driving an agent loop out of them costs two requests per round.
 the trailing `UniResponse` carries the assembled `tool_calls` — empty means the
 model gave a final answer instead of asking for another tool round.
 
-It is **optional**. Without it the base class raises `NotImplementedError` and
-callers fall back to the `call_api()` + `call_tools()` pair. An adapter that
-implements it must declare `agentic_call=True`, otherwise the gateway refuses the
-path before any request is sent.
+It is **optional**: the base class raises `NotImplementedError`, and the gateway
+(`agentic_call_completion`) propagates that error — it does **not** silently fall
+back to `call_api()` + `call_tools()`. Falling back is the caller's decision: read
+`features.agentic_call` first and call that pair yourself. The built-in ReAct
+strategy does exactly that, taking the agentic path only when the preset enables
+native thinking **and** the protocol adapter declares `agentic_call`; everything
+else keeps the legacy route.
 
-The built-in ReAct strategy takes this path under one condition only: the preset
-enables native thinking **and** the protocol adapter declares `agentic_call`.
-Everything else keeps the legacy route, unchanged.
+An adapter that implements `agentic_call_api()` must declare `agentic_call=True`,
+otherwise the gateway refuses the path before any request is sent.
 
 ### Two switches that skip registration
 
 `__init_subclass__` registers every `ModelAdapter` subclass automatically. To opt
 out, mark the class:
 
-- `__abstract__ = True` — for base classes and intermediate templates;
+- `__abstract__ = True` — for base classes and intermediate templates. Note the
+  marker is **inherited**: a concrete subclass has to set `__abstract__ = False`
+  explicitly, otherwise it inherits `True`, quietly skips registration, and the
+  only symptom is "no adapter found for protocol";
 - `__no_register__ = True` — you just do not want the implicit registration; the
   class can still be registered by hand.
 
@@ -262,8 +267,11 @@ def get_type() -> str | tuple[str, ...]:
 
 **Contract checklist**:
 
-- Streaming: yield `UniResponse` chunks, or bare `str` / `MessageContent`;
-  reasoning travels inside `UniResponse.reasoning_content`, not as separate yields
+- Streaming: yield `UniResponse` chunks, or bare `str` / `MessageContent`
+- Reasoning deltas go out as `MessageWithMetadata(content=...,
+  metadata=MessageMetadataPayload(type="reasoning_chunk", ...))` so consumers see
+  them live; the trailing `UniResponse` then carries the assembled
+  `reasoning_content`
 - For thinking providers also return `reasoning_signature` on assistant messages
   and send it back next round (Claude requires the signature round-trip)
 - When implementing `agentic_call_api()`, make the trailing chunk carry the
@@ -284,18 +292,30 @@ takes one of two paths:
   copy of the payload, and retries the round, so the model learns why the media
   is missing and can return text or pick another tool. Sending the image as
   "omitted" would let the model answer about something it never received.
-- **Non-text blocks in `user` / `system` messages** are still degraded: replaced
-  by a text note on a copy, with one warning per (protocol, payload kind). The
-  input already happened; aborting the turn helps nobody.
+- **Non-text blocks in non-`tool` messages** (`user` / `system` / `assistant`)
+  are still degraded: replaced by a text note on a copy, with one warning per
+  (protocol, payload kind). The input already happened; aborting the turn helps
+  nobody.
 
 Neither path mutates stored history, so the original blocks are still there if you
 later move to a stronger adapter. Preset fallback re-negotiates on every attempt,
 since the replacement preset may speak another protocol.
 
-When you build a payload yourself (custom strategies, replay, tests), apply the
-same rules with `filter_multimodal(context, adapter)` (import it as
-`from amrita_core import filter_multimodal`); it returns a new list and never
-mutates the originals.
+When you build a payload yourself (custom strategies, replay, tests),
+`filter_multimodal(context, adapter)` (import it as
+`from amrita_core import filter_multimodal`) applies the same judgement: a `tool`
+result is judged by `tool_result_multimodal`, every other message by
+`input_multimodal`. It is **not** equivalent to the gateway, in two ways:
+
+- It replaces untransportable blocks with a `TextContent` placeholder and does
+  **not** raise `UnsupportedContentError` for tool results the way the gateway
+  does. Using it means accepting that the model answers about a placeholder.
+- When the adapter declares both multimodal flags it returns the input list
+  **as is**, without copying. The function never mutates the message objects, but
+  if you plan to add or remove items in place, `list(...)` it first.
+
+For behaviour identical to the gateway, go through `call_completion` /
+`tools_caller` instead of assembling the payload yourself.
 
 Details and the built-in declaration table live in
 [tool results](../concepts/tool.md#not-every-adapter-can-carry-every-block).

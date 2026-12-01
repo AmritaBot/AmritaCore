@@ -119,7 +119,7 @@ from amrita_core.base.adapter import FeatureFlag, ModelAdapter
 class MyAdapter(ModelAdapter):
     # 声明这个协议能往 wire 上放什么。不声明 = 什么都带不了。
     features = FeatureFlag(
-        input_multimodal=True,  # user / system 里可以有图片块
+        input_multimodal=True,  # 非 tool 消息里可以有图片块
         tool_result_multimodal=False,  # tool 消息只收文本
     )
 
@@ -181,7 +181,7 @@ agent = AgentRuntime(
 | 字段                     | 置 `True` 的含义                                          |
 | ------------------------ | --------------------------------------------------------- |
 | `agentic_call`           | 实现了 `agentic_call_api()`，一次请求同时流出文本与工具调用 |
-| `input_multimodal`       | 非文本块可以出现在 `user` / `system` 消息内容里            |
+| `input_multimodal`       | 非文本块可以出现在非 `tool` 消息里（`user` / `system` / `assistant`） |
 | `tool_result_multimodal` | 非文本块可以出现在 `tool` 消息内容里（工具返回）           |
 | `fetch_models`           | 实现了 `fetch_models()`，能列出端点上的模型                |
 
@@ -211,18 +211,22 @@ class MyAdapter(ModelAdapter):
 `UniResponse` 同时带上聚合好的 `tool_calls`——为空表示模型已经给了终答，不用再进
 下一轮工具调用。
 
-它是**可选能力**，不实现也没关系：基类直接抛 `NotImplementedError`，调用方会退回
-`call_api()` + `call_tools()` 的老路。实现它的适配器必须在 `features` 里声明
-`agentic_call=True`，否则网关会在发请求之前就拒绝走这条路径。
+它是**可选能力**：基类实现直接抛 `NotImplementedError`，而网关
+（`agentic_call_completion`）会把该异常原样上抛，**不会**自动改走
+`call_api()` + `call_tools()`。要老路得由调用方自己判断 `features.agentic_call`
+再改调那对方法——内置 ReAct 策略就是这么做的，它只在 preset 开了原生思考**且**
+协议适配器声明了 `agentic_call` 时才走 agentic 路径，其余情况直接走老路。
 
-内置 ReAct 策略只在一种情况下用它：preset 开了原生思考**且**协议适配器声明了
-`agentic_call`。其余情况仍是老路，行为不变。
+实现它的适配器必须在 `features` 里声明 `agentic_call=True`，否则网关会在发请求
+之前就拒绝走这条路径。
 
 ### 两个覆盖注册的开关
 
 `__init_subclass__` 会自动注册每个 `ModelAdapter` 子类。不想注册时在类上标：
 
-- `__abstract__ = True`——写基类或中间模板时用；
+- `__abstract__ = True`——写基类或中间模板时用。注意这个标记是**继承**的：具体
+  子类要显式写 `__abstract__ = False` 才会被注册，否则只会继承到 `True` 然后
+  悄悄跳过注册，最后表现为「协议查不到适配器」；
 - `__no_register__ = True`——只是不想被动注册，类本身仍可手动注册。
 
 ### `get_type()`：文本生成还是嵌入
@@ -239,8 +243,10 @@ def get_type() -> str | tuple[str, ...]:
 
 **契约清单**：
 
-- 流式：产出 `UniResponse` chunk，或直接产出 `str` / `MessageContent`；
-  reasoning 放在 `UniResponse.reasoning_content` 里，不单独产出
+- 流式：产出 `UniResponse` chunk，或直接产出 `str` / `MessageContent`
+- 推理增量要以 `MessageWithMetadata(content=..., metadata=MessageMetadataPayload(
+  type="reasoning_chunk", ...))` 单独产出，调用方才能边到边显示；末尾的
+  `UniResponse` 再带上聚合好的 `reasoning_content`
 - 对 thinking 供应商在 assistant 消息上同时返回 `reasoning_signature`，
   下一轮原样带回（Claude 要求签名往返）
 - 实现 `agentic_call_api()` 时，末尾 chunk 要携带聚合好的 `tool_calls`
@@ -258,15 +264,24 @@ def get_type() -> str | tuple[str, ...]:
   块换成该异常的 `notice` 重试这一轮，模型因此知道媒体为什么不在，可以改让工具返
   回文本或换个工具。把图片换成「已省略」照常发送，等于让模型对着一份没收到的东西
   作答。
-- **`user` / `system` 消息**里的非文本块仍然降级：换成文本说明写在副本上，每个
-  (协议, 载荷种类) 记一条 warning。输入已经发生，为它中断整轮没好处。
+- **非 `tool` 消息**（`user` / `system` / `assistant`）里的非文本块仍然降级：换成
+  文本说明写在副本上，每个 (协议, 载荷种类) 记一条 warning。输入已经发生，为它
+  中断整轮没好处。
 
 两条路都不动存储侧历史，所以中途换到更强的适配器时原始块还在。preset 回退每次尝
 试都会重新协商，因为换过的 preset 可能说另一种协议。
 
-自己拼载荷时（自定义策略、回放、测试），用 `filter_multimodal(context, adapter)`
-（`from amrita_core import filter_multimodal`）套用同一套规则，返回的是新列表，
-原始对象不会被改。
+自己拼载荷时（自定义策略、回放、测试），可以用
+`filter_multimodal(context, adapter)`（`from amrita_core import filter_multimodal`）
+套用同样的判定：`tool` 结果看 `tool_result_multimodal`，其余消息看
+`input_multimodal`。但它和网关**并不等价**，两点要注意：
+
+- 它只会把带不了的块换成 `TextContent` 占位符，**不会**像网关那样对工具返回抛
+  `UnsupportedContentError`。用它就等于自己认下「模型对着占位符作答」这个后果。
+- 适配器两项都声明时它把传入的列表**原样返回**，不做拷贝。函数本身不改动消息对象，
+  但如果你打算就着返回值原地增删，先 `list(...)` 复制一份。
+
+要跟网关完全一致的行为，直接走 `call_completion` / `tools_caller`，别自己拼。
 
 细节与内置适配器的声明表见[工具返回](../concepts/tool.md#并非每个适配器都能携带每种块)。
 
