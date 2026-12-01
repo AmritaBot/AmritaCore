@@ -136,9 +136,7 @@ class MyAdapter(ModelAdapter):
         # 工具调用；返回 UniResponse[str | None, list[ToolCall] | None]。
         ...
 
-    async def agentic_call_api(
-        self, messages, tools=None, tool_choice=None, **kwargs
-    ):
+    async def agentic_call_api(self, messages, tools=None, tool_choice=None, **kwargs):
         # 可选：一次请求同时流出文本与工具调用。
         # 实现了就把 features.agentic_call 置 True。
         ...

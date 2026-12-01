@@ -147,9 +147,7 @@ class MyAdapter(ModelAdapter):
         # Tool-calling completion; return UniResponse[str | None, list[ToolCall] | None].
         ...
 
-    async def agentic_call_api(
-        self, messages, tools=None, tool_choice=None, **kwargs
-    ):
+    async def agentic_call_api(self, messages, tools=None, tool_choice=None, **kwargs):
         # Optional: stream text and tool calls from a single request.
         # Implementing it means setting features.agentic_call = True.
         ...
