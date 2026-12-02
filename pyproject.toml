@@ -31,6 +31,7 @@ constraint-dependencies = ["anthropic<1.0"]
 
 [dependency-groups]
 dev = [
+    "pre-commit>=3.5.0",
     "ruff>=0.12.8",
     "pytest>=8.4.1",
     #"py-spy>=0.4.1",

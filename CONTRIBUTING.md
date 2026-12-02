@@ -114,7 +114,10 @@ bash scripts/run_test.sh
 - Add type hints
 - Write docstrings for all public functions and classes
 - Use meaningful variable and function names
-- Use ruff for code formatting
+- Use ruff for code formatting. Ruff runs as a pre-commit hook: install it once
+  with `uv run pre-commit install`, and the same checks that `pre-commit.ci`
+  enforces on a PR run before your commit is created. On a pull request,
+  `pre-commit.ci` pushes formatting fixes back to your branch by itself.
 
 ### Type Checking
 

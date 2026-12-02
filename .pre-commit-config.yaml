@@ -1,0 +1,25 @@
+# Hooks run by pre-commit.ci on every pull request. Ruff fixes are pushed back
+# to the PR branch automatically (see the `ci:` block), so a style slip is
+# corrected rather than reported.
+#
+# Install locally with `pre-commit install` so the same checks run before a
+# commit exists. `./scripts/lint.sh --fix` and `./scripts/format.sh` still work
+# for a manual pass over the tree.
+minimum_pre_commit_version: "3.5.0"
+
+ci:
+  autofix_prs: true
+  autoupdate_schedule: monthly
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    # Keep in sync with the ruff pin in uv.lock.
+    rev: v0.17.3
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+        types_or: [python, pyi]
+      # Also formats the python fences inside the docs, which is what
+      # `ruff format --check .` used to catch in CI.
+      - id: ruff-format
+        types_or: [python, pyi, markdown]

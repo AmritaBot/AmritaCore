@@ -44,11 +44,6 @@ jobs:
           PYTHON_BIN="$(uv run python -c 'import sys; print(sys.executable)')"
           echo "PYTHON_BIN=$PYTHON_BIN" >> $GITHUB_ENV
 
-      - name: Lint with ruff
-        run: |
-          uv run ruff check .
-          uv run ruff format --check .
-
       - name: Run Pyright
         uses: jakebailey/pyright-action@6cabc0f01c4994be48fd45cd9dbacdd6e1ee6e5e # v2
         with:
