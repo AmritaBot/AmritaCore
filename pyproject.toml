@@ -36,6 +36,7 @@ dev = [
     #"py-spy>=0.4.1",
     "pyright>=1.1.407",
     "anthropic>=0.84.0,<1.0",
+    "google-genai>=1.0.0",
     "pytest-asyncio>=1.3.0",
     "pytest-cov>=7.0.0",
     "setuptools>=82.0.1",
@@ -43,7 +44,8 @@ dev = [
 
 [project.optional-dependencies]
 anthropic = ["anthropic>=0.116.0,<0.122.0"]
-all = ["amrita_core[anthropic]"]
+gemini = ["google-genai>=1.0.0"]
+all = ["amrita_core[anthropic]", "amrita_core[gemini]"]
 
 [tool.ruff]
 line-length = 88
