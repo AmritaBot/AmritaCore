@@ -19,7 +19,7 @@ class ChatManager:
     def clean_obj(self, k: str, maxitems: int = 0) -> bool:
         """
         Clean up running chat objects under the specified key, keeping only up to
-        ``maxitems`` finished ones, removing any excess unfinished parts
+        ``maxitems`` finished ones, removing any excess finished parts
 
         Args:
             k (str): Session ID
@@ -31,14 +31,13 @@ class ChatManager:
         objs = self.running_chat_object.get(k)
         if objs is None:
             return False
-        live = [obj for obj in objs if not obj.is_done()]
-        done = [obj for obj in objs if obj.is_done()]
-        kept = live + done[:maxitems]
+        dropped = [obj for obj in objs if obj.is_done()][maxitems:]
+        kept = [obj for obj in objs if obj not in dropped]
         if kept:
             self.running_chat_object[k] = kept
         else:
             del self.running_chat_object[k]
-        for obj in done[maxitems:]:
+        for obj in dropped:
             self.running_chat_object_id2map.pop(obj.stream_id, None)
         return len(kept) != len(objs)
 

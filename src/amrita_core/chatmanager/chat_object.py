@@ -590,6 +590,8 @@ class ChatObject:
                 self._is_done = True
                 if self._di_resp.usage is not None:
                     self._di_resp.extra_usage = self._di_resp.usage.extra_total
+                self._chatman.running_chat_object_id2map.pop(self.stream_id, None)
+                self._chatman.clean_obj(self.session_id, 0)
                 try:
                     await self.io_stream.set_queue_done()  # Write a EOF to the queue
                 except TimeoutError:
@@ -598,8 +600,6 @@ class ChatObject:
                     )
                     self.io_stream._queue_done = True
                 self.end_at = datetime.now(utc)
-                self._chatman.running_chat_object_id2map.pop(self.stream_id, None)
-                self._chatman.clean_obj(self.session_id, 0)
                 logger.debug("Chat event processing completed")
 
         else:

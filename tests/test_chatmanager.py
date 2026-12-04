@@ -135,6 +135,7 @@ class TestChatManager:
     async def test_clean_chat_objects(self):
         """Test clean all chat objects"""
         session_id = "test-session-clean-all"
+        created = []
 
         for i in range(3):
             train = {"role": "system", "content": f"system message {i}"}
@@ -148,13 +149,14 @@ class TestChatManager:
                 session_id=session_id,
                 preset=default_preset,
             )
-            chat_obj.terminate()
             await chat_manager.add_chat_object(chat_obj)
+            created.append(chat_obj)
+        for chat_obj in created:
+            chat_obj.terminate()
 
         await chat_manager.clean_chat_objects(maxitems=2)
 
-        objs = chat_manager.get_objs(session_id)
-        assert len(objs) <= 2
+        assert chat_manager.get_objs(session_id) == [created[2], created[1]]
 
 
 class TestChatObjectAdvanced:
