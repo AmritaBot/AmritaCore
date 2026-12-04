@@ -39,7 +39,7 @@ flowchart LR
   若对象已在运行或已完成则抛出 `RuntimeError`。
 - 退出时设置 `_is_done`，`set_queue_done()` 向响应通道写入 EOF，打上 `end_at`
   时间戳，从 `ChatManager.running_chat_object_id2map` 中移除，并由
-  `ChatManager.clean_obj()` 强制限制每个会话保留的对象数量。
+  `ChatManager.clean_obj()` 释放该对象，会话清空时一并删除其键。
 - **中间件**（`middleware=...`）可包装整个工作流；设置后会跳过解释器，直接
   等待该中间件。
 

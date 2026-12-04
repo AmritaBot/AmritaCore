@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -13,34 +12,35 @@ if TYPE_CHECKING:
 
 @dataclass
 class ChatManager:
-    running_chat_object: defaultdict[str, list[ChatObject]] = field(
-        default_factory=lambda: defaultdict(list)
-    )
+    running_chat_object: dict[str, list[ChatObject]] = field(default_factory=dict)
     running_chat_object_id2map: dict[str, ChatObjectMeta] = field(default_factory=dict)
     _lock: aiologic.Lock = field(default_factory=aiologic.Lock)
 
-    def clean_obj(self, k: str, maxitems: int = 10) -> bool:
+    def clean_obj(self, k: str, maxitems: int = 0) -> bool:
         """
-        Clean up running chat objects under the specified key, keeping only the first 10 objects,
-        removing any excess unfinished parts
+        Clean up running chat objects under the specified key, keeping only up to
+        ``maxitems`` finished ones, removing any excess unfinished parts
 
         Args:
-            k (tuple[int, bool]): Key value, composed of instance ID and whether it's group chat
-            maxitems (int, optional): Maximum number of objects. Defaults to 10.
+            k (str): Session ID
+            maxitems (int, optional): Number of finished objects to keep. Defaults to 0.
 
         Returns:
             bool: Whether the cleanup was successful
         """
-        objs = self.running_chat_object[k]
-        if len(objs) > maxitems:
-            dropped_obj = objs[maxitems:]
-            objs = [obj for obj in dropped_obj if not obj.is_done()] + objs[:maxitems]
-            dropped_obj = [obj for obj in dropped_obj if obj.is_done()]
-            for obj in dropped_obj:
-                self.running_chat_object_id2map.pop(obj.stream_id, None)
-            self.running_chat_object[k] = objs
-            return True
-        return False
+        objs = self.running_chat_object.get(k)
+        if objs is None:
+            return False
+        live = [obj for obj in objs if not obj.is_done()]
+        done = [obj for obj in objs if obj.is_done()]
+        kept = live + done[:maxitems]
+        if kept:
+            self.running_chat_object[k] = kept
+        else:
+            del self.running_chat_object[k]
+        for obj in done[maxitems:]:
+            self.running_chat_object_id2map.pop(obj.stream_id, None)
+        return len(kept) != len(objs)
 
     def get_all_objs(self) -> list[ChatObjectMeta]:
         """
@@ -61,14 +61,14 @@ class ChatManager:
         Returns:
             list[ChatObject]: List of chat objects
         """
-        return self.running_chat_object[session_id]
+        return list(self.running_chat_object.get(session_id, ()))
 
-    async def clean_chat_objects(self, maxitems: int = 10) -> None:
+    async def clean_chat_objects(self, maxitems: int = 0) -> None:
         """
-        Asynchronously clean up all running chat objects, limiting the number of objects for each key to no more than 10
+        Asynchronously clean up all running chat objects across all sessions
         """
         async with self._lock:
-            for key in self.running_chat_object.keys():
+            for key in list(self.running_chat_object):
                 self.clean_obj(key, maxitems)
 
     async def add_chat_object(self, chat_object: ChatObject) -> None:
@@ -82,7 +82,7 @@ class ChatManager:
             meta = chat_object.get_snapshot()
             self.running_chat_object_id2map[chat_object.stream_id] = meta
             key = chat_object.session_id
-            self.running_chat_object[key].insert(0, chat_object)
+            self.running_chat_object.setdefault(key, []).insert(0, chat_object)
             self.clean_obj(key)
 
 

@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from amrita_sense import StreamStateError
 
-from amrita_core.chatmanager import ChatObject, chat_manager
+from amrita_core.chatmanager import ChatManager, ChatObject, chat_manager
 from amrita_core.types import (
     MemoryModel,
     Message,
@@ -349,3 +349,71 @@ async def test_concurrent_chat_objects():
 
     for obj in chat_objects:
         obj.terminate()
+
+
+class TestSessionTableRetention:
+    """The session table must not grow with the number of sessions ever seen.
+
+    A bot process serves an unbounded number of session ids: an entry kept per
+    finished turn makes memory track the user count instead of the live work.
+    """
+
+    @staticmethod
+    def _object(session_id, *, done=False):
+        chat = ChatObject(
+            train={"role": "system", "content": "system message"},
+            user_input="test input",
+            session_id=session_id,
+            preset=ModelPreset(model="gpt-3.5-turbo", name="retention", api_key="k"),
+            chat_man=ChatManager(),
+        )
+        chat._is_done = done
+        return chat
+
+    def test_running_turns_survive_and_finished_ones_are_released(self):
+        manager = ChatManager()
+        running = [self._object("s") for _ in range(2)]
+        finished = self._object("s", done=True)
+        manager.running_chat_object_id2map[finished.stream_id] = finished.get_snapshot()
+        manager.running_chat_object["s"] = [finished, *running]
+
+        manager.clean_obj("s")
+
+        assert manager.running_chat_object["s"] == running
+        assert finished.stream_id not in manager.running_chat_object_id2map
+
+    def test_an_emptied_session_loses_its_key(self):
+        manager = ChatManager()
+        manager.running_chat_object["s"] = [self._object("s", done=True)]
+
+        manager.clean_obj("s")
+
+        assert manager.running_chat_object == {}
+
+    @pytest.mark.asyncio
+    async def test_a_completed_turn_leaves_no_session_entry(self):
+        """The release happens in ChatObject._entry, so drive the real entry point.
+
+        The workflow is stubbed: what is under test is the cleanup in
+        ``_entry``'s ``finally``, not the pipeline.
+        """
+        manager = ChatManager()
+
+        async def no_work(_chat) -> None:
+            return None
+
+        chat = ChatObject(
+            train={"role": "system", "content": "system message"},
+            user_input="test input",
+            session_id="real-session",
+            preset=ModelPreset(model="gpt-3.5-turbo", name="retention", api_key="k"),
+            chat_man=manager,
+            middleware=no_work,
+        )
+
+        chat.begin()
+        await chat
+
+        assert chat.is_done()
+        assert manager.running_chat_object == {}
+        assert manager.running_chat_object_id2map == {}

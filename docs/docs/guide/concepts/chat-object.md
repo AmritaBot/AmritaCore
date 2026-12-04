@@ -41,7 +41,7 @@ flowchart LR
 - On exit `_is_done` is set, `set_queue_done()` writes an EOF to the response
   channel, `end_at` is stamped, the object is dropped from
   `ChatManager.running_chat_object_id2map`, and `ChatManager.clean_obj()`
-  enforces a hard cap on retained objects per session.
+  releases the finished object and its emptied session key.
 - **Middleware** (`middleware=...`) can wrap the whole workflow; when set, the
   interpreter is bypassed and the middleware is awaited instead.
 

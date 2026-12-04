@@ -15,20 +15,20 @@ A global singleton instance `chat_manager` is available for convenience.
 
 | Attribute                    | Type                                 | Description                               |
 | ---------------------------- | ------------------------------------ | ----------------------------------------- |
-| `running_chat_object`        | `defaultdict[str, list[ChatObject]]` | Active chat objects grouped by session ID |
+| `running_chat_object`        | `dict[str, list[ChatObject]]`        | Active chat objects grouped by session ID |
 | `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`          | Metadata snapshots keyed by stream ID     |
 | `_lock`                      | `aiologic.Lock`                      | Async lock for thread-safe operations     |
 
 ## Methods
 
-### `clean_obj(k: str, maxitems: int = 10) -> bool`
+### `clean_obj(k: str, maxitems: int = 0) -> bool`
 
-Clean up running chat objects under the specified key, keeping only up to `maxitems` objects. Completed objects beyond the limit are removed; incomplete ones are preserved.
+Clean up running chat objects under the specified key, keeping only up to `maxitems` completed objects. Completed objects beyond the limit are removed; incomplete ones are preserved. An emptied session's key is removed.
 
 **Parameters:**
 
 - `k` (`str`): Session ID key
-- `maxitems` (`int`, optional): Maximum number of objects to keep. Defaults to `10`.
+- `maxitems` (`int`, optional): Maximum number of completed objects to keep. Defaults to `0`.
 
 **Returns:** `bool` — `True` if cleanup was performed, `False` otherwise
 
@@ -48,13 +48,13 @@ Get all active chat objects for a given session ID.
 
 **Returns:** `list[ChatObject]` — List of chat objects for the session
 
-### `async clean_chat_objects(maxitems: int = 10) -> None`
+### `async clean_chat_objects(maxitems: int = 0) -> None`
 
-Asynchronously clean up all running chat objects across all sessions, limiting each session to `maxitems` objects.
+Asynchronously clean up all running chat objects across all sessions, limiting each session to `maxitems` completed objects.
 
 **Parameters:**
 
-- `maxitems` (`int`, optional): Maximum number of objects per session. Defaults to `10`.
+- `maxitems` (`int`, optional): Maximum number of completed objects per session. Defaults to `0`.
 
 ### `async add_chat_object(chat_object: ChatObject) -> None`
 
