@@ -13,11 +13,12 @@ A global singleton instance `chat_manager` is available for convenience.
 
 ## Attributes
 
-| Attribute                    | Type                                 | Description                               |
-| ---------------------------- | ------------------------------------ | ----------------------------------------- |
-| `running_chat_object`        | `defaultdict[str, list[ChatObject]]` | Active chat objects grouped by session ID |
-| `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`          | Metadata snapshots keyed by stream ID     |
-| `_lock`                      | `aiologic.Lock`                      | Async lock for thread-safe operations     |
+| Attribute                    | Type                          | Description                               |
+| ---------------------------- | ----------------------------- | ----------------------------------------- |
+| `running_chat_object`        | `dict[str, list[ChatObject]]` | Active chat objects grouped by session ID |
+| `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`   | Metadata snapshots keyed by stream ID     |
+| `max_sessions`               | `int`                         | Sessions tracked at once (default `1024`) |
+| `_lock`                      | `aiologic.Lock`               | Async lock for thread-safe operations     |
 
 ## Methods
 
@@ -58,7 +59,7 @@ Asynchronously clean up all running chat objects across all sessions, limiting e
 
 ### `async add_chat_object(chat_object: ChatObject) -> None`
 
-Register a new `ChatObject` instance with the manager. Creates a metadata snapshot and inserts the object at the beginning of the session's list.
+Register a new `ChatObject` instance with the manager. Creates a metadata snapshot and inserts the object at the beginning of the session's list. Beyond `max_sessions`, the least recently active sessions with no running object are dropped.
 
 **Parameters:**
 

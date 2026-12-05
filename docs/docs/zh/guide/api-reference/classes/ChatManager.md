@@ -13,11 +13,12 @@
 
 ## 属性
 
-| 属性                         | 类型                                 | 描述                         |
-| ---------------------------- | ------------------------------------ | ---------------------------- |
-| `running_chat_object`        | `defaultdict[str, list[ChatObject]]` | 按会话 ID 分组的活跃聊天对象 |
-| `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`          | 按流 ID 索引的元数据快照     |
-| `_lock`                      | `aiologic.Lock`                      | 线程安全的异步锁             |
+| 属性                         | 类型                          | 描述                            |
+| ---------------------------- | ----------------------------- | ------------------------------- |
+| `running_chat_object`        | `dict[str, list[ChatObject]]` | 按会话 ID 分组的活跃聊天对象    |
+| `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`   | 按流 ID 索引的元数据快照        |
+| `max_sessions`               | `int`                         | 同时追踪的会话数（默认 `1024`） |
+| `_lock`                      | `aiologic.Lock`               | 线程安全的异步锁                |
 
 ## 方法
 
@@ -60,7 +61,7 @@
 ### `async add_chat_object(chat_object: ChatObject) -> None`
 
 向管理器注册新的 `ChatObject` 实例。创建元数据快照，并把对象插入该会话列表的开头
-。
+。超过 `max_sessions` 时，丢弃最久未活跃且没有运行中对象的会话。
 
 **参数：**
 
