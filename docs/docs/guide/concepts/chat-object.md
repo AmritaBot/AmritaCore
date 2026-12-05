@@ -39,9 +39,9 @@ flowchart LR
   guard is `hasattr(self, "_task")`. `_entry()` itself re-checks `_is_running` /
   `_is_done` and raises `RuntimeError` if the object is already running or done.
 - On exit `_is_done` is set, `set_queue_done()` writes an EOF to the response
-  channel, `end_at` is stamped, the object is dropped from
-  `ChatManager.running_chat_object_id2map`, and `ChatManager.clean_obj()`
-  enforces a hard cap on retained objects per session.
+  channel, `end_at` is stamped, and `BaseChatManager.release()` is called. The
+  default `ChatManager` drops the live snapshot and runs a leak guard; the
+  finished object stays inspectable until a later turn trims it.
 - **Middleware** (`middleware=...`) can wrap the whole workflow; when set, the
   interpreter is bypassed and the middleware is awaited instead.
 
