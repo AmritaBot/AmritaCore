@@ -14,16 +14,17 @@ if TYPE_CHECKING:
 class ChatManager:
     running_chat_object: dict[str, list[ChatObject]] = field(default_factory=dict)
     running_chat_object_id2map: dict[str, ChatObjectMeta] = field(default_factory=dict)
+    max_sessions: int = 1024
     _lock: aiologic.Lock = field(default_factory=aiologic.Lock)
 
-    def clean_obj(self, k: str, maxitems: int = 0) -> bool:
+    def clean_obj(self, k: str, maxitems: int = 10) -> bool:
         """
         Clean up running chat objects under the specified key, keeping only up to
         ``maxitems`` finished ones, removing any excess finished parts
 
         Args:
             k (str): Session ID
-            maxitems (int, optional): Number of finished objects to keep. Defaults to 0.
+            maxitems (int, optional): Number of finished objects to keep. Defaults to 10.
 
         Returns:
             bool: Whether the cleanup was successful
@@ -62,9 +63,9 @@ class ChatManager:
         """
         return list(self.running_chat_object.get(session_id, ()))
 
-    async def clean_chat_objects(self, maxitems: int = 0) -> None:
+    async def clean_chat_objects(self, maxitems: int = 10) -> None:
         """
-        Asynchronously clean up all running chat objects across all sessions
+        Asynchronously clean up all running chat objects, limiting the number of objects for each key to no more than 10
         """
         async with self._lock:
             for key in list(self.running_chat_object):
@@ -81,8 +82,16 @@ class ChatManager:
             meta = chat_object.get_snapshot()
             self.running_chat_object_id2map[chat_object.stream_id] = meta
             key = chat_object.session_id
-            self.running_chat_object.setdefault(key, []).insert(0, chat_object)
+            # Re-insert so dict order runs from least to most recently active.
+            objs = self.running_chat_object.pop(key, [])
+            objs.insert(0, chat_object)
+            self.running_chat_object[key] = objs
             self.clean_obj(key)
+            for k in list(self.running_chat_object):
+                if len(self.running_chat_object) <= self.max_sessions:
+                    break
+                if all(obj.is_done() for obj in self.running_chat_object[k]):
+                    self.clean_obj(k, 0)
 
 
 chat_manager = ChatManager()

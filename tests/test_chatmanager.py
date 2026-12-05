@@ -354,11 +354,7 @@ async def test_concurrent_chat_objects():
 
 
 class TestSessionTableRetention:
-    """The session table must not grow with the number of sessions ever seen.
-
-    A bot process serves an unbounded number of session ids: an entry kept per
-    finished turn makes memory track the user count instead of the live work.
-    """
+    """Finished turns stay tracked per session, but the session table is bounded."""
 
     @staticmethod
     def _object(session_id, *, done=False):
@@ -372,50 +368,36 @@ class TestSessionTableRetention:
         chat._is_done = done
         return chat
 
-    def test_running_turns_survive_and_finished_ones_are_released(self):
+    def test_excess_finished_turns_go_and_order_is_kept(self):
         manager = ChatManager()
-        running = [self._object("s") for _ in range(2)]
-        finished = self._object("s", done=True)
-        manager.running_chat_object_id2map[finished.stream_id] = finished.get_snapshot()
-        manager.running_chat_object["s"] = [finished, *running]
+        a, b, c = (
+            self._object("s", done=True),
+            self._object("s"),
+            self._object("s", done=True),
+        )
+        manager.running_chat_object_id2map[c.stream_id] = c.get_snapshot()
+        manager.running_chat_object["s"] = [a, b, c]
 
-        manager.clean_obj("s")
+        manager.clean_obj("s", 1)
 
-        assert manager.running_chat_object["s"] == running
-        assert finished.stream_id not in manager.running_chat_object_id2map
+        assert manager.running_chat_object["s"] == [a, b]
+        assert c.stream_id not in manager.running_chat_object_id2map
 
-    def test_an_emptied_session_loses_its_key(self):
+    def test_reading_an_unknown_session_does_not_create_it(self):
         manager = ChatManager()
-        manager.running_chat_object["s"] = [self._object("s", done=True)]
 
-        manager.clean_obj("s")
-
+        assert manager.get_objs("never-seen") == []
         assert manager.running_chat_object == {}
 
     @pytest.mark.asyncio
-    async def test_a_completed_turn_leaves_no_session_entry(self):
-        """The release happens in ChatObject._entry, so drive the real entry point.
+    async def test_least_recently_active_idle_session_is_dropped(self):
+        manager = ChatManager(max_sessions=2)
+        old, busy = self._object("old", done=True), self._object("busy")
+        await manager.add_chat_object(old)
+        await manager.add_chat_object(busy)
+        await manager.add_chat_object(self._object("old", done=True))
 
-        The workflow is stubbed: what is under test is the cleanup in
-        ``_entry``'s ``finally``, not the pipeline.
-        """
-        manager = ChatManager()
+        await manager.add_chat_object(self._object("new"))
 
-        async def no_work(_chat) -> None:
-            return None
-
-        chat = ChatObject(
-            train={"role": "system", "content": "system message"},
-            user_input="test input",
-            session_id="real-session",
-            preset=ModelPreset(model="gpt-3.5-turbo", name="retention", api_key="k"),
-            chat_man=manager,
-            middleware=no_work,
-        )
-
-        chat.begin()
-        await chat
-
-        assert chat.is_done()
-        assert manager.running_chat_object == {}
-        assert manager.running_chat_object_id2map == {}
+        assert list(manager.running_chat_object) == ["busy", "new"]
+        assert old.stream_id not in manager.running_chat_object_id2map

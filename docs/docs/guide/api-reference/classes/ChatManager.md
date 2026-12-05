@@ -13,22 +13,23 @@ A global singleton instance `chat_manager` is available for convenience.
 
 ## Attributes
 
-| Attribute                    | Type                                 | Description                               |
-| ---------------------------- | ------------------------------------ | ----------------------------------------- |
-| `running_chat_object`        | `dict[str, list[ChatObject]]`        | Active chat objects grouped by session ID |
-| `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`          | Metadata snapshots keyed by stream ID     |
-| `_lock`                      | `aiologic.Lock`                      | Async lock for thread-safe operations     |
+| Attribute                    | Type                          | Description                               |
+| ---------------------------- | ----------------------------- | ----------------------------------------- |
+| `running_chat_object`        | `dict[str, list[ChatObject]]` | Active chat objects grouped by session ID |
+| `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`   | Metadata snapshots keyed by stream ID     |
+| `max_sessions`               | `int`                         | Sessions tracked at once (default `1024`) |
+| `_lock`                      | `aiologic.Lock`               | Async lock for thread-safe operations     |
 
 ## Methods
 
-### `clean_obj(k: str, maxitems: int = 0) -> bool`
+### `clean_obj(k: str, maxitems: int = 10) -> bool`
 
-Clean up running chat objects under the specified key, keeping only up to `maxitems` completed objects. Completed objects beyond the limit are removed; incomplete ones are preserved. An emptied session's key is removed.
+Clean up running chat objects under the specified key, keeping only up to `maxitems` objects. Completed objects beyond the limit are removed; incomplete ones are preserved.
 
 **Parameters:**
 
 - `k` (`str`): Session ID key
-- `maxitems` (`int`, optional): Maximum number of completed objects to keep. Defaults to `0`.
+- `maxitems` (`int`, optional): Maximum number of objects to keep. Defaults to `10`.
 
 **Returns:** `bool` — `True` if cleanup was performed, `False` otherwise
 
@@ -48,17 +49,17 @@ Get all active chat objects for a given session ID.
 
 **Returns:** `list[ChatObject]` — List of chat objects for the session
 
-### `async clean_chat_objects(maxitems: int = 0) -> None`
+### `async clean_chat_objects(maxitems: int = 10) -> None`
 
-Asynchronously clean up all running chat objects across all sessions, limiting each session to `maxitems` completed objects.
+Asynchronously clean up all running chat objects across all sessions, limiting each session to `maxitems` objects.
 
 **Parameters:**
 
-- `maxitems` (`int`, optional): Maximum number of completed objects per session. Defaults to `0`.
+- `maxitems` (`int`, optional): Maximum number of objects per session. Defaults to `10`.
 
 ### `async add_chat_object(chat_object: ChatObject) -> None`
 
-Register a new `ChatObject` instance with the manager. Creates a metadata snapshot and inserts the object at the beginning of the session's list.
+Register a new `ChatObject` instance with the manager. Creates a metadata snapshot and inserts the object at the beginning of the session's list. Beyond `max_sessions`, the least recently active sessions with no running object are dropped.
 
 **Parameters:**
 

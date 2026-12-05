@@ -13,23 +13,24 @@
 
 ## 属性
 
-| 属性                         | 类型                                 | 描述                         |
-| ---------------------------- | ------------------------------------ | ---------------------------- |
-| `running_chat_object`        | `dict[str, list[ChatObject]]`        | 按会话 ID 分组的活跃聊天对象 |
-| `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`          | 按流 ID 索引的元数据快照     |
-| `_lock`                      | `aiologic.Lock`                      | 线程安全的异步锁             |
+| 属性                         | 类型                          | 描述                            |
+| ---------------------------- | ----------------------------- | ------------------------------- |
+| `running_chat_object`        | `dict[str, list[ChatObject]]` | 按会话 ID 分组的活跃聊天对象    |
+| `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`   | 按流 ID 索引的元数据快照        |
+| `max_sessions`               | `int`                         | 同时追踪的会话数（默认 `1024`） |
+| `_lock`                      | `aiologic.Lock`               | 线程安全的异步锁                |
 
 ## 方法
 
-### `clean_obj(k: str, maxitems: int = 0) -> bool`
+### `clean_obj(k: str, maxitems: int = 10) -> bool`
 
-清理指定键下的运行中聊天对象，最多保留 `maxitems` 个已完成对象。超出上限的已完成对象会
-被移除，未完成的对象则保留。会话清空后删除其键。
+清理指定键下的运行中聊天对象，最多保留 `maxitems` 个对象。超出上限的已完成对象会
+被移除，未完成的对象则保留。
 
 **参数：**
 
 - `k` (`str`)：会话 ID 键
-- `maxitems` (`int`, 可选)：最多保留的已完成对象数。默认 `0`
+- `maxitems` (`int`, 可选)：最多保留的对象数。默认 `10`
 
 **返回：** `bool` — 执行了清理则返回 `True`，否则返回 `False`
 
@@ -49,18 +50,18 @@
 
 **返回：** `list[ChatObject]` — 该会话的聊天对象列表
 
-### `async clean_chat_objects(maxitems: int = 0) -> None`
+### `async clean_chat_objects(maxitems: int = 10) -> None`
 
-异步清理所有会话中的全部运行中聊天对象，每个会话限制为 `maxitems` 个已完成对象。
+异步清理所有会话中的全部运行中聊天对象，每个会话限制为 `maxitems` 个。
 
 **参数：**
 
-- `maxitems` (`int`, 可选)：每个会话最多保留的已完成对象数。默认 `0`
+- `maxitems` (`int`, 可选)：每个会话最多保留的对象数。默认 `10`
 
 ### `async add_chat_object(chat_object: ChatObject) -> None`
 
 向管理器注册新的 `ChatObject` 实例。创建元数据快照，并把对象插入该会话列表的开头
-。
+。超过 `max_sessions` 时，丢弃最久未活跃且没有运行中对象的会话。
 
 **参数：**
 
