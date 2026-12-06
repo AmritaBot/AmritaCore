@@ -167,7 +167,9 @@ class TestEdgeCases:
     def test_streamable_with_auth_attaches_basic_auth(self):
         t = resolve_transport("streamable+http://user:pwd@host/mcp")
         assert isinstance(t, StreamableHttpTransport)
-        assert isinstance(t.auth, _fastmcp_httpx().BasicAuth)
+        expected = _fastmcp_httpx().BasicAuth("user", "pwd")
+        assert isinstance(t.auth, type(expected))
+        assert vars(t.auth) == vars(expected)
 
 
 class TestRegistryIntegrity:
