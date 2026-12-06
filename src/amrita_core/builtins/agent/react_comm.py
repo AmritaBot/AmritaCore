@@ -129,10 +129,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
     def _record_tool_signature(self, tool_call: ToolCall) -> None:
         """Record a tool-call signature in the current Step (stall detection)."""
         rs = self.init_run_state()
-        try:
-            sig = f"{tool_call.function.name}({hash(tool_call.function.arguments)})"
-        except Exception:
-            sig = tool_call.function.name
+        sig = f"{tool_call.function.name}({hash(tool_call.function.arguments)})"
         rs.record_tool_call(sig)
 
     def _inject_plan_status(self) -> None:
