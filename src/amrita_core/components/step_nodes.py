@@ -463,7 +463,7 @@ def _apply_replan(rs: "AgentRunState", args: dict[str, Any]) -> None:
     rs.current_step_id = None
 
 
-def _apply_mark_done(rs: "AgentRunState", args: dict[str, Any]) -> None:
+def _apply_mark_done(rs: "AgentRunState", _args: dict[str, Any]) -> None:
     rs.complete_current_node()
 
 

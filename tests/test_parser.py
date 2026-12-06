@@ -164,11 +164,10 @@ class TestEdgeCases:
         t = resolve_transport("sse+http://my-mcp-server.local/sse")
         assert isinstance(t, SSETransport)
 
-    def test_streamable_with_auth_is_passthrough(self):
-        """streamable doesn't attach auth, but shouldn't crash."""
+    def test_streamable_with_auth_attaches_basic_auth(self):
         t = resolve_transport("streamable+http://user:pwd@host/mcp")
-        # StreamableHttpTransport is returned, auth is simply ignored
         assert isinstance(t, StreamableHttpTransport)
+        assert isinstance(t.auth, _fastmcp_httpx().BasicAuth)
 
 
 class TestRegistryIntegrity:

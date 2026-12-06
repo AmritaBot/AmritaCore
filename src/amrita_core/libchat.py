@@ -473,7 +473,6 @@ async def _call_with_reflection(
 async def _fire_fallback(
     preset: ModelPreset,
     exc: BaseException,
-    config: AmritaConfig,
     term: int,
     ctx_factory: Callable[[ModelPreset, BaseException, int], FallbackContext],
 ) -> ModelPreset:
@@ -486,7 +485,6 @@ async def _fire_fallback(
     Args:
         preset: The preset that just failed.
         exc: The exception that caused the failure.
-        config: Config providing ``llm.max_fallbacks`` / ``llm.max_retries``.
         term: Current attempt number (starting from 1).
         ctx_factory: Builds the concrete ``FallbackContext`` subclass for the
             failing gateway call (completion / tools / embedding).
@@ -534,7 +532,7 @@ async def _with_preset_fallback(
             logger.warning(
                 f"Because of `{e!s}`, LLM request failed, retrying ({i}/{config.llm.max_fallbacks})..."
             )
-            preset = await _fire_fallback(preset, e, config, i, ctx_factory)
+            preset = await _fire_fallback(preset, e, i, ctx_factory)
     raise FallbackFailed("Max preset fallbacks retries exceeded.")
 
 
@@ -688,7 +686,6 @@ async def call_completion(
             preset = await _fire_fallback(
                 preset,
                 e,
-                config,
                 i,
                 lambda p, exc, term: CompletionFallbackContext(
                     p, exc, config, messages, term
@@ -809,7 +806,6 @@ async def agentic_call_completion(
             preset = await _fire_fallback(
                 preset,
                 e,
-                config,
                 i,
                 lambda p, exc, term: CompletionFallbackContext(
                     p, exc, config, messages, term
