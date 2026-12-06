@@ -1,5 +1,3 @@
-import contextlib
-
 import pytest
 
 from amrita_core.chatmanager import (
@@ -73,6 +71,16 @@ class TestBaseChatManagerContract:
         assert chat._chatman is chat_manager
         assert isinstance(chat._chatman, BaseChatManager)
 
+    def test_falsy_injected_manager_is_not_replaced(self):
+        class FalsyManager(RecordingManager):
+            def __bool__(self) -> bool:
+                return False
+
+        manager = FalsyManager()
+        chat = _chat(manager)
+        assert chat._chatman is manager
+        assert chat._chatman is not chat_manager
+
     def test_release_is_part_of_the_required_contract(self):
         class AlmostComplete(BaseChatManager):
             async def add_chat_object(self, chat_object: ChatObject) -> None:
@@ -117,7 +125,7 @@ class TestBaseChatManagerContract:
 
         chat = _chat(manager, middleware=boom)
         chat.begin()
-        with contextlib.suppress(Exception):
+        with pytest.raises(RuntimeError, match="boom"):
             await chat
 
         assert chat.is_done()
@@ -136,6 +144,17 @@ class TestDefaultManagerKeepsItsPromises:
         manager.running_chat_object[SESSION_ID] = [chat]
         manager.get_objs(SESSION_ID).clear()
         assert manager.running_chat_object[SESSION_ID] == [chat]
+
+    def test_clean_obj_reports_false_when_only_running_turns_exceed_the_budget(self):
+        manager = ChatManager()
+        running = [_chat(manager) for _ in range(3)]
+        manager.running_chat_object[SESSION_ID] = list(running)
+
+        assert manager.clean_obj(SESSION_ID, 1) is False
+        # main's algorithm may reorder running turns; only the set matters here.
+        assert set(map(id, manager.running_chat_object[SESSION_ID])) == set(
+            map(id, running)
+        )
 
     def test_release_drops_live_snapshot_but_keeps_the_finished_turn(self):
         manager = ChatManager()

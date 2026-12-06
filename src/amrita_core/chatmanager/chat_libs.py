@@ -49,7 +49,7 @@ class ChatManager(BaseChatManager):
             for obj in dropped_obj:
                 self.running_chat_object_id2map.pop(obj.stream_id, None)
             self.running_chat_object[k] = objs
-            return True
+            return bool(dropped_obj)
         return False
 
     def get_all_objs(self) -> list[ChatObjectMeta]:

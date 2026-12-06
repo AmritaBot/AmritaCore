@@ -276,7 +276,9 @@ class ChatObject:
         _strategy = agent_strategy
         _bke_opt = backend_options or DatabackendOptions()
 
-        self._chatman = chat_man or chat_manager
+        # Identity check on purpose: a manager may legitimately be falsy
+        # (e.g. ``__len__`` over an empty table) and must not be replaced.
+        self._chatman = chat_manager if chat_man is None else chat_man
         # Hook args
         hook_kwargs = hook_kwargs or {}
         self._hook_kwargs = hook_kwargs
