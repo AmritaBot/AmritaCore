@@ -332,7 +332,7 @@ def on_tools(
         data (FunctionDefinitionSchema): Function metadata
         custom_run (bool, optional): Whether to enable custom run mode. Defaults to False.
         strict (bool, optional): Whether to enable strict mode. Defaults to False.
-        show_call (bool, optional): Whether to show tool call. Defaults to True.
+        enable_if (Callable[[], bool], optional): Whether the tool is offered right now. Defaults to always.
         bound_to (MultiToolsManager | None, optional): Bound to tools manager. Defaults to None.
         concurrency_safe (bool | Callable[[dict[str, Any]], bool], optional):
             Whether calls of this tool may overlap sibling calls in one tool

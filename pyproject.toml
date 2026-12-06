@@ -50,6 +50,9 @@ all = ["amrita_core[anthropic]"]
 line-length = 88
 target-version = "py310"
 [tool.ruff.lint]
+# Only the preview rules named in `select` run; stable rules keep their stable behaviour.
+preview = true
+explicit-preview-rules = true
 select = [
     "F",     # Pyflakes
     "W",     # pycodestyle warnings
@@ -86,6 +89,8 @@ select = [
     "PLR1714", # repeated-equality-comparison
     "PLR5501", # collapsible-else-if
     "ARG",   # flake8-unused-arguments
+    "INP",   # flake8-no-pep420
+    "PLC2701", # import-private-name (preview)
 ]
 ignore = [
     "RUF036", # None at the end, preview.
@@ -129,12 +134,13 @@ extend-ignore-names = [
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["amrita_sense.hook.matcher.Depends"]
 [tool.ruff.lint.per-file-ignores]
-"demo/*.py" = ["ASYNC250", "ERA001", "ARG001"]
+# PLC2701: the step workflow is only exported as `_step_workflow_rendered`.
+"demo/*.py" = ["ASYNC250", "ERA001", "ARG001", "INP001", "PLC2701"]
 # Loaded only on first use, so their own top-level imports stay lazy.
 "src/amrita_core/adapters/anthropic.py" = ["TID253"]
 "src/amrita_core/tools/_parser.py" = ["TID253"]
 # DTZ005: amrita_sense matchers expire against a naive clock, so tests must match it.
-"tests/*.py" = ["ASYNC250", "PERF401", "SLF001", "TID253", "DTZ005", "ARG001"]
+"tests/*.py" = ["ASYNC250", "PERF401", "SLF001", "TID253", "DTZ005", "ARG001", "INP001", "PLC2701"]
 
 [tool.pyright]
 typeCheckingMode = "standard"
