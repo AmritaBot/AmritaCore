@@ -109,7 +109,7 @@ class TestSessionUsageProxy:
 
     def test_record_captures_metadata(self):
         proxy = SessionUsageProxy("s1", "r1")
-        rate = RateConfig(input=Decimal("1"))
+        rate = RateConfig(input=Decimal(1))
         proxy.record(
             _mk_usage(7, 3, 10),
             model="deepseek-chat",

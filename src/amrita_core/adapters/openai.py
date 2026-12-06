@@ -199,43 +199,42 @@ class OpenAIAdapter(ModelAdapter):
                     except IndexError:
                         break
 
-        else:
-            if isinstance(completion, ChatCompletion):
-                if (
-                    reas_chunk := getattr(
-                        completion.choices[0].message, "reasoning_content", None
-                    )
-                ) is not None:
-                    reasoning = str(reas_chunk)
-                    yield MessageWithMetadata(
-                        content=reasoning,
-                        metadata=MessageMetadataPayload(
-                            type="reasoning_chunk", extra_type="cot_chunk"
-                        ),
-                    )
-                meta = RequestMetadata(
-                    model=completion.model,
-                    original_request_id=completion._request_id,
-                    stop_sequence=None,
-                    stop_reason=(
-                        R2R_MAP.get(completion.choices[0].finish_reason)
-                        if completion.choices[0].finish_reason
-                        else None
+        elif isinstance(completion, ChatCompletion):
+            if (
+                reas_chunk := getattr(
+                    completion.choices[0].message, "reasoning_content", None
+                )
+            ) is not None:
+                reasoning = str(reas_chunk)
+                yield MessageWithMetadata(
+                    content=reasoning,
+                    metadata=MessageMetadataPayload(
+                        type="reasoning_chunk", extra_type="cot_chunk"
                     ),
                 )
-                response = (
-                    completion.choices[0].message.content
-                    if completion.choices[0].message.content is not None
-                    else ""
+            meta = RequestMetadata(
+                model=completion.model,
+                original_request_id=completion._request_id,
+                stop_sequence=None,
+                stop_reason=(
+                    R2R_MAP.get(completion.choices[0].finish_reason)
+                    if completion.choices[0].finish_reason
+                    else None
+                ),
+            )
+            response = (
+                completion.choices[0].message.content
+                if completion.choices[0].message.content is not None
+                else ""
+            )
+            debug_log(response)
+            yield response
+            if completion.usage:
+                uni_usage = UniResponseUsage.model_validate(
+                    completion.usage, from_attributes=True
                 )
-                debug_log(response)
-                yield response
-                if completion.usage:
-                    uni_usage = UniResponseUsage.model_validate(
-                        completion.usage, from_attributes=True
-                    )
-            else:
-                raise RuntimeError("Received unexpected response type")
+        else:
+            raise RuntimeError("Received unexpected response type")
         yield UniResponse(
             role="assistant",
             content=response,

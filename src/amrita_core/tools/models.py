@@ -110,7 +110,7 @@ def _convert_single_property(mcp_prop: MCPProperty) -> FunctionPropertySchema:
     if mcp_prop.anyOf and not mcp_prop.type:
         # Pick the first non-null sub-schema for constraint extraction
         for sub in mcp_prop.anyOf:
-            if sub.type and sub.type != "null" and sub.type != ["null"]:
+            if sub.type and sub.type not in ("null", ["null"]):
                 effective_prop = sub
                 break
 

@@ -1,4 +1,5 @@
-from typing import Any, Literal
+from collections.abc import Awaitable, Callable
+from typing import Any, Literal, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -269,7 +270,8 @@ async def test_simple_tool_decorator():
     tool = manager.get_tool("add_number")
 
     if tool is not None:
-        result = await tool.func({"a": 5, "b": 3})  # type: ignore
+        func = cast(Callable[[dict[str, Any]], Awaitable[Any]], tool.func)
+        result = await func({"a": 5, "b": 3})
         assert result == "8"  # Note: simple_tool converts result to string
 
     manager.remove_tool("add_number")

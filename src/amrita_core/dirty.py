@@ -258,7 +258,7 @@ class DirtyAwareModel(BaseModel):
 
         def __setattr__(self, name, value):
             """Set an attribute, wrap the value if needed, and mark it as dirty."""
-            if name in ("dirtyvars__",):
+            if name == "dirtyvars__":
                 object.__setattr__(self, name, value)
                 return
 

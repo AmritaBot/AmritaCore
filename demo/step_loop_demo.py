@@ -142,8 +142,10 @@ async def main() -> None:
         "A": ("A: simple QA", "What is 2+2? Answer directly."),
         "B": (
             "B: multi-tool",
-            "Search the web for 'AmritaCore', then calculate 17*3, "
-            "and tell me what you found.",
+            (
+                "Search the web for 'AmritaCore', then calculate 17*3, "
+                "and tell me what you found."
+            ),
         ),
         "C": (
             "C: stall",

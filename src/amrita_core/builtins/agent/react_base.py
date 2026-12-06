@@ -962,10 +962,10 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
         """
         func_response = (
             "<BEGIN_OF_INSTRUCTIONS>\n"
-            + "You have indicated readiness to provide the final answer. "
-            + "Please now generate the final, comprehensive response for the user."
-            + "You must NOT call any tools again."
-            + "\n<END_OF_INSTRUCTIONS>"
+            "You have indicated readiness to provide the final answer. "
+            "Please now generate the final, comprehensive response for the user."
+            "You must NOT call any tools again."
+            "\n<END_OF_INSTRUCTIONS>"
         )
         if "result" in function_args:
             debug_log(f"[Done] {function_args['result']}")
@@ -986,9 +986,9 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
                 Message(
                     role="user",
                     content="<BEGIN_OF_EXTRA>\n\n"
-                    + "You had called too many duplicate reasoning, which may indicate that you are stuck in a loop."
-                    + "Please try to give up the current tool calling and directly answer the user query based on the information you have."
-                    + "\n\n<END_OF_EXTRA>\n",
+                    "You had called too many duplicate reasoning, which may indicate that you are stuck in a loop."
+                    "Please try to give up the current tool calling and directly answer the user query based on the information you have."
+                    "\n\n<END_OF_EXTRA>\n",
                 )
             )
             return prompt
@@ -1161,7 +1161,7 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
                         if failures:
                             correction_msg = (
                                 "<BEGIN_OF_REFLECTION_CORRECTION>\n"
-                                + "Your reasoning was checked and the following issues were found:\n"
+                                "Your reasoning was checked and the following issues were found:\n"
                                 + "\n".join(
                                     f"- [{r['check_type']}] {r['detail']}"
                                     for r in failures

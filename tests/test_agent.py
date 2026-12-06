@@ -38,6 +38,7 @@ from amrita_core.contexts import AbilityContext
 from amrita_core.tools.manager import ToolsManager
 from amrita_core.tools.models import ToolFunctionSchema
 from amrita_core.types import (
+    CONTENT_LIST_TYPE,
     Message,
     SendMessageWrap,
     TextContent,
@@ -86,10 +87,10 @@ def create_send_message_wrap():
     def _create(train_content="System message", user_content="test user input"):
         train_msg = Message(role="system", content=train_content)
         user_msg = Message(role="user", content=user_content)
-        memory = [user_msg]
+        memory: CONTENT_LIST_TYPE = [user_msg]
         return SendMessageWrap(
             train=train_msg,
-            memory=memory,  # type: ignore
+            memory=memory,
             user_query=user_msg,
         )
 

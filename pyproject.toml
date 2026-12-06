@@ -72,6 +72,19 @@ select = [
     "ERA",   # eradicate
     "SLF",   # flake8-self
     "TID",   # flake8-tidy-imports
+    "DTZ",   # flake8-datetimez
+    "PTH",   # flake8-use-pathlib
+    "PLE",   # pylint errors
+    "LOG",   # flake8-logging
+    "EXE",   # flake8-executable
+    "INT",   # flake8-gettext
+    "YTT",   # flake8-2020
+    "SLOT",  # flake8-slots
+    "PGH",   # pygrep-hooks
+    "FURB",  # refurb
+    "ISC",   # flake8-implicit-str-concat
+    "PLR1714", # repeated-equality-comparison
+    "PLR5501", # collapsible-else-if
 ]
 ignore = [
     "RUF036", # None at the end, preview.
@@ -86,6 +99,8 @@ ignore = [
     "B027",   # empty-method-without-abstract-decorator: optional hooks default to a no-op
     "PLW0603", # global-statement: the global config is a module-level singleton
     "TID252", # relative-imports
+    "FURB110", # if-exp-instead-of-or-operator: `x if x else y` reads plainer than `x or y`
+    "ISC001", # single-line-implicit-string-concatenation: conflicts with the formatter
 ]
 [tool.ruff.lint.flake8-tidy-imports]
 # Optional or heavy SDKs: import them where they are used, so `import amrita_core` stays cheap.
@@ -116,7 +131,8 @@ extend-immutable-calls = ["amrita_sense.hook.matcher.Depends"]
 # Loaded only on first use, so their own top-level imports stay lazy.
 "src/amrita_core/adapters/anthropic.py" = ["TID253"]
 "src/amrita_core/tools/_parser.py" = ["TID253"]
-"tests/*.py" = ["ASYNC250", "PERF401", "SLF001", "TID253"]
+# DTZ005: amrita_sense matchers expire against a naive clock, so tests must match it.
+"tests/*.py" = ["ASYNC250", "PERF401", "SLF001", "TID253", "DTZ005"]
 
 [tool.pyright]
 typeCheckingMode = "standard"

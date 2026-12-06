@@ -239,7 +239,7 @@ class TestMultiClientManager:
         with pytest.raises(
             ValueError, match="Please provide MCP Server script or MCP Client"
         ):
-            manager.register_only()  # type: ignore
+            manager.register_only()  # pyright: ignore[reportCallIssue]
 
     @pytest.mark.asyncio
     async def test_initialize_this(self):
