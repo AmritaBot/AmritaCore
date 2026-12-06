@@ -119,7 +119,7 @@ def test_builtin_tools_constants():
         REFLECTION_TOOL.function.name,
         UPDATE_STEP_TOOL.function.name,
     }
-    assert BUILTIN_TOOLS_NAME == expected_names
+    assert expected_names == BUILTIN_TOOLS_NAME
 
     # Test AGENT_PROCESS_TOOLS tuple
     assert len(AGENT_PROCESS_TOOLS) == 5

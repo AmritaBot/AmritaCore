@@ -47,35 +47,35 @@ async def handle_user_input(
         print("👋 Goodbye! Thank you for using AmritaCore CLI Chat System")
         return session_id, context, False  # Return False to indicate exit
 
-    elif user_input.lower() == "/help":
+    if user_input.lower() == "/help":
         print_help()
         return session_id, context, True
 
-    elif user_input.lower() == "/new":
+    if user_input.lower() == "/new":
         print("🔄 Starting a new session...")
         new_session_id = get_random_session_id()
         new_context = MemoryModel()
         print(f"✅ New session created, ID: {new_session_id}")
         return new_session_id, new_context, True
 
-    elif user_input.lower() == "/clear":
+    if user_input.lower() == "/clear":
         await asyncio.to_thread(os.system, ("clear" if os.name != "nt" else "cls"))
         print_welcome_message()
         return session_id, context, True
 
-    elif user_input.lower() == "/reset":
+    if user_input.lower() == "/reset":
         print("🔄 Resetting conversation history...")
         context = MemoryModel()
         print("✅ Conversation history reset")
         return session_id, context, True
 
-    elif user_input.lower() == "/info":
+    if user_input.lower() == "/info":
         print(f"ℹ️  Current Session: {session_id}")
         print(
             f"📊 Conversation Turns: {len(context.messages) if context.messages else 0}"
         )
         return session_id, context, True
-    elif user_input.startswith("/"):
+    if user_input.startswith("/"):
         print("❌ Invalid command")
         return session_id, context, True
 

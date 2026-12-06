@@ -164,7 +164,6 @@ class MCPClient:
         self,
         server_script: MCP_SERVER_SCRIPT_TYPE,
         connection_ttl: int = 60,  # When the connection is not used for a long time, it will be closed
-        # headers: dict | None = None,
     ):
         """Constructor
 
@@ -190,7 +189,8 @@ class MCPClient:
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):
         if self._close_ttl == -1:
-            return await self.close_no_wait()
+            await self.close_no_wait()
+            return
         self.close()
 
     async def bound_to(self, tm: ClientManager):
@@ -414,12 +414,10 @@ class MultiClientManager:
     @overload
     def register_only(self, *, client: MCPClient) -> Self:
         """Register MCP Server only, without initialization"""
-        ...
 
     @overload
     def register_only(self, *, server_script: MCP_SERVER_SCRIPT_TYPE) -> Self:
         """Register MCP Server only, without initialization"""
-        ...
 
     def register_only(
         self,

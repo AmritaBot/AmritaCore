@@ -633,7 +633,7 @@ async def call_completion(
             AsyncGenerator[COMPLETION_RETURNING, typing.Any],
         ]:
             if (
-                "text-gen" != adapter.get_type()
+                adapter.get_type() != "text-gen"
                 and "text-gen" not in adapter.get_type()
             ):
                 raise ValueError(
@@ -750,7 +750,7 @@ async def agentic_call_completion(
                     " agentic_call_api"
                 )
             if (
-                "text-gen" != adapter.get_type()
+                adapter.get_type() != "text-gen"
                 and "text-gen" not in adapter.get_type()
             ):
                 raise ValueError(
@@ -864,7 +864,7 @@ async def call_embedding(
         async def _call_embed(
             adapter: ModelAdapter,
         ) -> Sequence[EmbeddingChunk]:
-            if "embed" != adapter.get_type() and "embed" not in adapter.get_type():
+            if adapter.get_type() != "embed" and "embed" not in adapter.get_type():
                 raise ValueError(
                     f"Model adapter {adapter.get_type()} does not support embedding"
                 )

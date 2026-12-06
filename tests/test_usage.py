@@ -231,7 +231,7 @@ class TestLibchatGatewayRecording:
 
         with patch(
             "amrita_core.libchat._call_with_reflection",
-            return_value=lambda: fake_response(),
+            return_value=fake_response,
         ):
             collected = [
                 c
@@ -259,7 +259,7 @@ class TestLibchatGatewayRecording:
 
         with patch(
             "amrita_core.libchat._call_with_reflection",
-            return_value=lambda: fake_response(),
+            return_value=fake_response,
         ):
             async for _ in call_completion(
                 [Message(role="user", content="x")],
@@ -277,7 +277,7 @@ class TestLibchatGatewayRecording:
 
         with patch(
             "amrita_core.libchat._call_with_reflection",
-            return_value=lambda: fake_response(),
+            return_value=fake_response,
         ):
             collected = [
                 c
@@ -301,7 +301,7 @@ class TestLibchatGatewayRecording:
 
         with patch(
             "amrita_core.libchat._call_with_reflection",
-            return_value=lambda: fake_response(),
+            return_value=fake_response,
         ):
             collected = [
                 c
@@ -391,7 +391,7 @@ class TestGatewayLedgerSeparation:
 
         with patch(
             "amrita_core.libchat._call_with_reflection",
-            return_value=lambda: fake_response(),
+            return_value=fake_response,
         ):
             async for _ in call_completion(
                 [Message(role="user", content="x")],

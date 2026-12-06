@@ -64,7 +64,12 @@ select = [
     "RUF",   # Ruff-specific rules
     "I",     # isort
     "PERF",  # pylint-performance
-
+    "B",     # flake8-bugbear
+    "RET",   # flake8-return
+    "SIM",   # flake8-simplify
+    "PIE",   # flake8-pie
+    "PLW",   # pylint warnings
+    "ERA",   # eradicate
 ]
 ignore = [
     "RUF036", # None at the end, preview.
@@ -73,9 +78,16 @@ ignore = [
     "RUF001", # ambiguous-unicode-character-string
     "RUF002", # ambiguous-unicode-character-docstring
     "RUF003", # ambiguous-unicode-character-comment
+    "SIM102", # collapsible-if: one long condition hides the guard structure
+    "SIM108", # if-else-block-instead-of-if-exp: prefer the explicit block
+    "RET504", # unnecessary-assign: a named result reads better than an inline one
+    "B027",   # empty-method-without-abstract-decorator: optional hooks default to a no-op
+    "PLW0603", # global-statement: the global config is a module-level singleton
 ]
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["amrita_sense.hook.matcher.Depends"]
 [tool.ruff.lint.per-file-ignores]
-"demo/*.py" = ["ASYNC250"]
+"demo/*.py" = ["ASYNC250", "ERA001"]
 "tests/*.py" = ["ASYNC250", "PERF401"]
 
 [tool.pyright]

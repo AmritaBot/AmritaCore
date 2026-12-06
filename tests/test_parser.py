@@ -26,7 +26,7 @@ def _fastmcp_httpx():
     object attached to a transport has to come from the matching flavour.
     """
     module = sys.modules[SSETransport.__module__]
-    return getattr(module, "httpx2", None) or getattr(module, "httpx")
+    return getattr(module, "httpx2", None) or module.httpx
 
 
 class TestExtraProtocol:

@@ -33,12 +33,12 @@ def flatten_content(message: Message) -> bool:
         return False
     parts: list[str] = []
     for block in message.content:
+        typed: Content = block
         if isinstance(block, dict):
             validator = CT_MAP.get(block["type"])
             if not validator:
                 raise ValueError(f"Invalid content type: {block['type']}")
-            block = validator.model_validate(block)
-        typed: Content = block
+            typed = validator.model_validate(block)
         if typed["type"] == "text":
             parts.append(typed["text"])
     message.content = "".join(parts)

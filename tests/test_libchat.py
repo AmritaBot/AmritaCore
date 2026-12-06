@@ -364,7 +364,7 @@ class TestCallCompletion:
             yield UniResponse(content="Hello world", tool_calls=[], usage=None)
 
         with patch("amrita_core.libchat._call_with_reflection") as mock_call:
-            mock_call.return_value = lambda: mock_call_completion_return()
+            mock_call.return_value = mock_call_completion_return
 
             chunks = []
             async for chunk in call_completion(messages, preset, config):

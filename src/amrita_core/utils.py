@@ -181,7 +181,7 @@ def side_effect_import(
     ) or not _env.TEST_MODE.value:
         _env._MODULE_LOADED[name_base] = True
 
-        for loader, module_name, is_pkg in pkgutil.iter_modules(module.__path__):
+        for _, module_name, _ in pkgutil.iter_modules(module.__path__):
             if not r_raise:
                 try:
                     yield importlib.import_module(f"{name_base}.{module_name}")

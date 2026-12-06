@@ -280,7 +280,7 @@ class DirtyAwareModel(BaseModel):
                 object.__setattr__(self, name, wrapped)
                 return wrapped
             # It is unlikely that anyone would nest several layers deep within an ORM model, so a simple handling is sufficient here.
-            elif isinstance(value, BaseModel):
+            if isinstance(value, BaseModel):
                 self._mark_dirty(name)
 
             return value

@@ -1045,7 +1045,6 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
             function_call_id: ID of the function call
             function_response: Response from the function
         """
-        pass
 
     @abstractmethod
     async def _append_reasoning(
@@ -1069,7 +1068,6 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
         Args:
             prompt: The loop detection prompt message
         """
-        pass
 
     async def _run_tool_calls_concurrently(
         self,
@@ -1253,15 +1251,18 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
                     "Cancelled: Reach the max limit of repeatly calling tool."
                 )
                 continue
-            if args_str != tool_call.function.arguments:
-                tool_call = ToolCall(
-                    id=tool_call.id,
-                    function=Function(
-                        name=tool_call.function.name,
-                        arguments=args_str,
-                    ),
+            if args_str == tool_call.function.arguments:
+                prepared.append(tool_call)
+            else:
+                prepared.append(
+                    ToolCall(
+                        id=tool_call.id,
+                        function=Function(
+                            name=tool_call.function.name,
+                            arguments=args_str,
+                        ),
+                    )
                 )
-            prepared.append(tool_call)
             cancelled.append(None)
         return prepared, cancelled
 
@@ -1573,7 +1574,6 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
                 and ``reasoning_signature`` back on the fabricated assistant
                 message (thinking-mode round-trip).
         """
-        ...
 
     async def _handle_tool_error_common(
         self,

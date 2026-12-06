@@ -14,14 +14,15 @@ from filetype.types.base import Type
 from amrita_core.base.adapter import MessageContent
 
 
-def get_image_format(file: Path | bytes):
+def get_image_format(file: Path | bytes) -> str | None:
     kind: Type | None = filetype.guess(file)
     if kind is None:
-        return
+        return None
     assert isinstance(kind.mime, str)
     if kind and kind.mime.startswith("image/"):
         assert isinstance(kind.extension, str)
         return kind.extension.lower()  # return 'png', 'jpeg' or 'gif' etc.
+    return None
 
 
 class RawMessageContent(MessageContent, ABC):
@@ -117,19 +118,21 @@ class ImageMessage(MessageContent):
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.90 Safari/537.36"
             }
             headers.update(extra_headers or {})
-            async with aiohttp.ClientSession(headers=headers) as session:
-                async with session.get(self.image) as response:
-                    if response.status != 200:
-                        raise ValueError(f"Failed to download image from {self.image}")
-                    bt = await response.read()
-                    obj = base64.b64encode(bt)
-                    return obj
+            async with (
+                aiohttp.ClientSession(headers=headers) as session,
+                session.get(self.image) as response,
+            ):
+                if response.status != 200:
+                    raise ValueError(f"Failed to download image from {self.image}")
+                bt = await response.read()
+                obj = base64.b64encode(bt)
+                return obj
         raise ValueError("Image must be a URL to use this method")
 
     def get_content(self) -> str:
         if isinstance(self.image, str):
             return f"![]({self.image})"
-        elif isinstance(self.image, BytesIO):
+        if isinstance(self.image, BytesIO):
             self.image = self.image.getvalue()
         image_type = get_image_format(self.image)
         if not image_type:
