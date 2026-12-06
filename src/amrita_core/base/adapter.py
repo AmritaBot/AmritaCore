@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, Iterable, Sequence
 from dataclasses import dataclass, field, replace
@@ -190,6 +191,13 @@ class ModelAdapter:
         return self.get_adapter_protocol()
 
 
+# Adapters for optional, heavy SDKs: their module is imported on first lookup.
+_LAZY_ADAPTERS: dict[str, str] = {
+    "anthropic": "amrita_core.adapters.anthropic",
+    "claude": "amrita_core.adapters.anthropic",
+}
+
+
 class AdapterManager:
     __instance = None
     __inited = False
@@ -207,19 +215,28 @@ class AdapterManager:
             self.__inited = True
 
     def get_adapters(self) -> dict[str, type[ModelAdapter]]:
-        """Get all registered adapters"""
+        """Get all registered adapters, loading the lazy ones first"""
+        for protocol in _LAZY_ADAPTERS:
+            self._load_lazy(protocol)
         return self._adapter_class
 
     def safe_get_adapter(self, protocol: str) -> type[ModelAdapter] | None:
         """Get adapter"""
+        self._load_lazy(protocol)
         return self._adapter_class.get(protocol)
 
     def get_adapter(self, protocol: str) -> type[ModelAdapter]:
         """Get adapter"""
+        self._load_lazy(protocol)
         if protocol not in self._adapter_class:
             hint = did_you_mean_hint(protocol, list(self._adapter_class.keys()))
             raise ValueError(f"No adapter found for protocol '{protocol}'.{hint}")
         return self._adapter_class[protocol]
+
+    def _load_lazy(self, protocol: str) -> None:
+        module = _LAZY_ADAPTERS.get(protocol)
+        if module is not None and protocol not in self._adapter_class:
+            importlib.import_module(module)
 
     def register_adapter(self, adapter: type[ModelAdapter]):
         """Register adapter"""

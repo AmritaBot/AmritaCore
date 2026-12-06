@@ -71,6 +71,7 @@ select = [
     "PLW",   # pylint warnings
     "ERA",   # eradicate
     "SLF",   # flake8-self
+    "TID",   # flake8-tidy-imports
 ]
 ignore = [
     "RUF036", # None at the end, preview.
@@ -84,7 +85,11 @@ ignore = [
     "RET504", # unnecessary-assign: a named result reads better than an inline one
     "B027",   # empty-method-without-abstract-decorator: optional hooks default to a no-op
     "PLW0603", # global-statement: the global config is a module-level singleton
+    "TID252", # relative-imports
 ]
+[tool.ruff.lint.flake8-tidy-imports]
+# Optional or heavy SDKs: import them where they are used, so `import amrita_core` stays cheap.
+banned-module-level-imports = ["aiohttp", "anthropic", "fastmcp", "mcp", "mcp_types"]
 [tool.ruff.lint.flake8-self]
 extend-ignore-names = [
     # ChatObject's DI handles, documented as the way to reach run state
@@ -108,7 +113,10 @@ extend-ignore-names = [
 extend-immutable-calls = ["amrita_sense.hook.matcher.Depends"]
 [tool.ruff.lint.per-file-ignores]
 "demo/*.py" = ["ASYNC250", "ERA001"]
-"tests/*.py" = ["ASYNC250", "PERF401", "SLF001"]
+# Loaded only on first use, so their own top-level imports stay lazy.
+"src/amrita_core/adapters/anthropic.py" = ["TID253"]
+"src/amrita_core/tools/_parser.py" = ["TID253"]
+"tests/*.py" = ["ASYNC250", "PERF401", "SLF001", "TID253"]
 
 [tool.pyright]
 typeCheckingMode = "standard"

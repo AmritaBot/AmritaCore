@@ -8,27 +8,10 @@ from collections.abc import Awaitable, Callable, Iterable
 from contextlib import nullcontext
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, cast, overload
+from typing import TYPE_CHECKING, Any, cast, overload
 
 import aiologic
 from amrita_sense.logging import logger
-from fastmcp import Client
-from fastmcp.client.client import CallToolResult
-from mcp_types import (
-    AudioContent as MCPAudioContent,
-)
-from mcp_types import (
-    BlobResourceContents,
-    EmbeddedResource,
-    ResourceLink,
-    TextResourceContents,
-)
-from mcp_types import (
-    ImageContent as MCPImageContent,
-)
-from mcp_types import (
-    TextContent as MCPTextContent,
-)
 from typing_extensions import Self
 
 from amrita_core.types import (
@@ -42,7 +25,6 @@ from amrita_core.types import (
 from amrita_core.types.tool import TOOL_RESULT_CONTENT
 from amrita_core.utils import did_you_mean_hint
 
-from ._parser import resolve_transport
 from .manager import MultiToolsManager, ToolsManager
 from .models import (
     FunctionDefinitionSchema,
@@ -52,6 +34,10 @@ from .models import (
     ToolFunctionSchema,
     cast_mcp_properties_to_amrita,
 )
+
+if TYPE_CHECKING:
+    from fastmcp import Client
+    from fastmcp.client.client import CallToolResult
 
 MCP_SERVER_SCRIPT_TYPE = (
     str | Path  # Supports: file paths, http(s)://, sse://, stream+http(s)://, stdio://
@@ -98,6 +84,22 @@ def _convert_block(block: object) -> Content | None:
     return ``None`` instead of raising: a server that adds a new content kind
     should not break every call, and the text parts still reach the model.
     """
+    from mcp_types import (
+        AudioContent as MCPAudioContent,
+    )
+    from mcp_types import (
+        BlobResourceContents,
+        EmbeddedResource,
+        ResourceLink,
+        TextResourceContents,
+    )
+    from mcp_types import (
+        ImageContent as MCPImageContent,
+    )
+    from mcp_types import (
+        TextContent as MCPTextContent,
+    )
+
     if isinstance(block, MCPTextContent):
         return TextContent(text=block.text)
     if isinstance(block, MCPImageContent):
@@ -256,6 +258,10 @@ class MCPClient:
                 if update_tools:
                     await self._refresh_tools()
                 return
+
+            from fastmcp import Client
+
+            from ._parser import resolve_transport
 
             server_script: MCP_SERVER_SCRIPT_TYPE = self.server_script
             transport = resolve_transport(str(server_script))

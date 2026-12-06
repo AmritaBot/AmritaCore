@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 import aiofiles
-import aiohttp
 import filetype
 from filetype.types.base import Type
 
@@ -118,6 +117,8 @@ class ImageMessage(MessageContent):
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.90 Safari/537.36"
             }
             headers.update(extra_headers or {})
+            import aiohttp
+
             async with (
                 aiohttp.ClientSession(headers=headers) as session,
                 session.get(self.image) as response,

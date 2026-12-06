@@ -30,7 +30,7 @@ class TestMCPClient:
             mock_connect.assert_called_once()
 
     @pytest.mark.asyncio
-    @patch("amrita_core.tools.mcp.Client")
+    @patch("fastmcp.Client")
     async def test_connect(self, mock_client_class):
         # Create a mock client instance
         mock_client_instance = AsyncMock()
@@ -292,7 +292,7 @@ class TestToolModelCompat:
     """
 
     @pytest.mark.asyncio
-    @patch("amrita_core.tools.mcp.Client")
+    @patch("fastmcp.Client")
     async def test_refresh_tools_from_sdk_tool_model(self, mock_client_class):
         from mcp_types import Tool
 
