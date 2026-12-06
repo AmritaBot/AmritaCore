@@ -28,8 +28,6 @@ if TYPE_CHECKING:
 class NoExceptionHandler(Exception):
     """Raised by strategies that intentionally do not handle exceptions."""
 
-    pass
-
 
 class _StrategyBase(ABC):
     """Shared execution logic for AgentStrategy and StrategyLikedObject, which
@@ -216,8 +214,7 @@ class _StrategyBase(ABC):
             ) is None:
                 func_response = "(this tool returned no content)"
             return func_response
-        else:
-            raise RuntimeError("Received unexpected tool call")
+        raise RuntimeError("Received unexpected tool call")
 
     async def on_limited(self) -> None:
         """
@@ -264,7 +261,6 @@ class _StrategyBase(ABC):
 
     async def on_post_process(self) -> None:
         """Used to process after all steps are completed successfully"""
-        pass
 
     @classmethod
     @abstractmethod

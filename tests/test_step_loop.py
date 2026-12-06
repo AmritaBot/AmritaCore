@@ -229,7 +229,7 @@ class TestStrategyStepLifecycle:
 
     def test_intro_step_node_driven(self, strategy):
         """Plan mode: intro_step picks the next ready DAG node (topological)."""
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
         rs.plan = [
             DAGNode(id="a", description="first", depends_on=[]),
             DAGNode(id="b", description="second", depends_on=["a"]),
@@ -248,7 +248,7 @@ class TestStrategyStepLifecycle:
 
     def test_plan_status_snapshot_carries_dependencies(self, strategy):
         """The snapshot must show each node's ``depends_on`` edges."""
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
         rs.plan = [
             DAGNode(id="a", description="first", depends_on=[]),
             DAGNode(id="b", description="second", depends_on=["a"]),
@@ -262,7 +262,7 @@ class TestStrategyStepLifecycle:
 
     def test_replan_rewiring_edges_refreshes_the_snapshot(self, strategy):
         """Rewiring only the edges must not be mistaken for 'no change'."""
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
         rs.plan = [
             DAGNode(id="a", description="first", depends_on=[]),
             DAGNode(id="b", description="second", depends_on=["a"]),
@@ -281,7 +281,7 @@ class TestStrategyStepLifecycle:
 
     def test_plan_status_is_injected_once_when_unchanged(self, strategy):
         """A truly unchanged plan must not re-inject (keeps the context lean)."""
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
         rs.plan = [
             DAGNode(id="a", description="first", depends_on=[]),
             DAGNode(id="b", description="second", depends_on=["a"]),
@@ -400,7 +400,7 @@ class TestStrategyStepLifecycle:
 
     def test_intro_node_emits_step_metadata(self, strategy):
         """Plan mode intro emits metadata with the DAG node id as phase."""
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
         rs.plan = [DAGNode(id="search-web", description="Search the web")]
         asyncio_run(strategy.intro_step("node"))
         metas = self._captured_metadata(strategy)
@@ -937,7 +937,7 @@ class TestStepLifecycleEvents:
 
         from amrita_core.builtins.agent.events import StepIntroEvent
 
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
 
         matcher = Matcher("agent.step_intro", priority=1)
 
@@ -959,7 +959,7 @@ class TestStepLifecycleEvents:
 
         from amrita_core.builtins.agent.events import StepLeaveEvent
 
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
 
         matcher = Matcher("agent.step_leave", priority=1)
 
@@ -987,7 +987,7 @@ class TestStepLifecycleEvents:
             StepIterationEvent,
         )
 
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
 
         matcher = Matcher("agent.step_iteration", priority=1)
 
@@ -1009,7 +1009,7 @@ class TestStepLifecycleEvents:
 
         from amrita_core.builtins.agent.events import StepIterationEvent
 
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
 
         matcher = Matcher("agent.step_iteration", priority=1)
 
@@ -1401,9 +1401,9 @@ class TestTokenBudget:
         assert budget.exhausted is True
 
     def test_budget_injected_from_config(self, strategy):
-        """_init_run_state injects config.function_config.agent_step_token_budget."""
+        """init_run_state injects config.function_config.agent_step_token_budget."""
         strategy.config.function_config.agent_step_token_budget = 200
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
         assert rs.tokens.budget == 200
         assert rs.tokens.exhausted is False
 
@@ -1418,7 +1418,7 @@ class TestTokenBudget:
         from amrita_core.usage import SessionUsageProxy
 
         strategy.config.function_config.agent_step_token_budget = 200
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
         proxy = SessionUsageProxy("budget-test", "budget-stream")
         rs.step_started_ts = 1000.0
         for _ in range(2):
@@ -1485,7 +1485,7 @@ class TestBetweenStepCompression:
         from amrita_core.types import UniResponseUsage
 
         st = strategy_with_history
-        rs = st._init_run_state()
+        rs = st.init_run_state()
         proxy = self._bind_ledger(st)
         rs.step_started_ts = 1000.0
         for prompt in (150, 160, 170):
@@ -1504,7 +1504,7 @@ class TestBetweenStepCompression:
         from amrita_core.types import UniResponseUsage
 
         st = strategy_with_history
-        rs = st._init_run_state()
+        rs = st.init_run_state()
         proxy = self._bind_ledger(st)
         rs.step_started_ts = 1000.0
         proxy.record(
@@ -1526,7 +1526,7 @@ class TestBetweenStepCompression:
 
         st = strategy_with_history
         st.config.llm.context_strategy = "none"
-        rs = st._init_run_state()
+        rs = st.init_run_state()
         proxy = self._bind_ledger(st)
         rs.step_started_ts = 1000.0
         proxy.record(
@@ -1557,7 +1557,7 @@ class TestBetweenStepCompression:
         st.config.llm.compaction_trigger_ratio = 1.0
         st.config.llm.slide_target_ratio = 0.5
         st.config.llm.session_tokens_windows = 1000
-        rs = st._init_run_state()
+        rs = st.init_run_state()
         proxy = self._bind_ledger(st)
         rs.step_started_ts = 1000.0
         proxy.record(
@@ -1580,7 +1580,7 @@ class TestBetweenStepCompression:
 
         st = strategy_with_history
         st.preset.max_context = 10**9
-        rs = st._init_run_state()
+        rs = st.init_run_state()
         proxy = self._bind_ledger(st)
         rs.step_started_ts = 1000.0
         proxy.record(
@@ -1608,7 +1608,7 @@ class TestBetweenStepCompression:
         from amrita_core.types import UniResponse, UniResponseUsage
 
         st = strategy_with_history
-        rs = st._init_run_state()
+        rs = st.init_run_state()
         proxy = self._bind_ledger(st)
         rs.step_started_ts = 1000.0
         proxy.record(
@@ -1645,7 +1645,7 @@ class TestBetweenStepCompression:
 
         st = strategy_with_history
         st.config.function_config.agent_step_token_budget = 200
-        rs = st._init_run_state()
+        rs = st.init_run_state()
         proxy = self._bind_ledger(st, "compress-budget")
         rs.step_started_ts = 1000.0
         proxy.record(
@@ -1702,7 +1702,7 @@ class TestBetweenStepCompression:
                 role="tool", name="read", content="kept result", tool_call_id="t2"
             ),
         ]
-        rs = st._init_run_state()
+        rs = st.init_run_state()
         proxy = self._bind_ledger(st, "compress-pair")
         rs.step_started_ts = 1000.0
         proxy.record(
@@ -1736,7 +1736,7 @@ class TestBetweenStepCompression:
         from amrita_core.types import UniResponse
 
         st = strategy_with_history
-        rs = st._init_run_state()
+        rs = st.init_run_state()
         rs.tokens.prompt_tokens = 150
 
         async def fake_generator():
@@ -1791,7 +1791,7 @@ class TestStepNodes:
     def test_plan_update_table_reports_unknown_actions(self, strategy):
         from amrita_core.components import step_nodes as sn
 
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
         before = rs.plan_revision
         sn.apply_plan_update(strategy, {"action": "no-such-action"})
         assert rs.plan_revision == before + 1
@@ -1816,7 +1816,7 @@ class TestStepNodes:
         ctx = strategy.ctx
         io = strategy.io_stream
         io._wait_for_continue = AsyncMock()
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
         loop = AgentLoopState(strategy=strategy, run_state=rs, stg_ctx=ctx)
         loop.ctx_backup = ctx.original_context
         wok = WorkingState(context_wrap=ctx.original_context)
@@ -1888,7 +1888,7 @@ class TestRemovedStepCompletion:
         assert rs.completed_step_ids == ["a"]
 
     def test_remove_step_then_leave_keeps_the_progress_set_consistent(self, strategy):
-        rs = strategy._init_run_state()
+        rs = strategy.init_run_state()
         rs.plan = [
             DAGNode(id="a", description="first"),
             DAGNode(id="b", description="second"),

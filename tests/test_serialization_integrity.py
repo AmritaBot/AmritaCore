@@ -151,7 +151,9 @@ def test_memory_model_serialization_roundtrip():
     assert len(original_memory.messages) == len(restored.messages)
 
     # Verify each message type and content
-    for orig_msg, restored_msg in zip(original_memory.messages, restored.messages):
+    for orig_msg, restored_msg in zip(
+        original_memory.messages, restored.messages, strict=True
+    ):
         if isinstance(orig_msg, Message):
             assert isinstance(restored_msg, Message)
             assert orig_msg.role == restored_msg.role
@@ -160,7 +162,7 @@ def test_memory_model_serialization_roundtrip():
             elif isinstance(orig_msg.content, list):
                 assert len(orig_msg.content) == len(restored_msg.content)
                 for orig_content, restored_content in zip(
-                    orig_msg.content, restored_msg.content
+                    orig_msg.content, restored_msg.content, strict=True
                 ):
                     assert type(orig_content) == type(restored_content)  # noqa: E721
                     if isinstance(orig_content, TextContent):
@@ -263,7 +265,7 @@ def test_nested_serialization_consistency():
 
     # Multiple serialization-deserialization cycles
     current_data = original_messages
-    for cycle in range(3):
+    for _ in range(3):
         # Serialize all messages
         dumped_messages = [msg.model_dump() for msg in current_data]
         # Deserialize back

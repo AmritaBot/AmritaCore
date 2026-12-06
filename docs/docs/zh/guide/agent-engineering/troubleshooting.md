@@ -176,7 +176,7 @@ AgentStepXxxMetadata)` 抛 `TypeError`——用
 **根因**：三件事必须对齐，每一件历史上都出过问题：
 
 1. **工具必须可见**。`UPDATE_STEP_TOOL` 只在 step 循环激活时暴露
-   （`intro_step` 上的 `_ensure_step_tools`）。没有 step 循环工作流，
+   （`intro_step` 上的 `ensure_step_tools`）。没有 step 循环工作流，
    模型根本看不到 `update_step`。
 2. **计划必须在上下文中**。`_inject_plan_status()` 在 Step intro 时写入
    `[Plan status]` 快照——但只在快照变化时，且只在 Step 边界（绝不拆散

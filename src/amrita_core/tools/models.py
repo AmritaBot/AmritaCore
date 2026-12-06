@@ -110,7 +110,7 @@ def _convert_single_property(mcp_prop: MCPProperty) -> FunctionPropertySchema:
     if mcp_prop.anyOf and not mcp_prop.type:
         # Pick the first non-null sub-schema for constraint extraction
         for sub in mcp_prop.anyOf:
-            if sub.type and sub.type != "null" and sub.type != ["null"]:
+            if sub.type and sub.type not in ("null", ["null"]):
                 effective_prop = sub
                 break
 
@@ -433,7 +433,7 @@ class FunctionPropertySchema(BaseModel, Generic[T]):
         if has_object:
             if self.properties is None:
                 raise ValueError("When type is object, properties must be set.")
-            elif self.required is None:
+            if self.required is None:
                 self.required = []
             if any(
                 i is not None
@@ -464,17 +464,17 @@ class FunctionPropertySchema(BaseModel, Generic[T]):
         elif has_array:
             if self.items is None:
                 raise ValueError("When type is array, items must be set.")
-            elif self.minItems is not None and self.minItems < 0:
+            if self.minItems is not None and self.minItems < 0:
                 raise ValueError("minItems must be greater than or equal to 0.")
-            elif self.maxItems is not None and self.maxItems < 0:
+            if self.maxItems is not None and self.maxItems < 0:
                 raise ValueError("maxItems must be greater than or equal to 0.")
-            elif (
+            if (
                 self.maxItems is not None
                 and self.minItems is not None
                 and self.maxItems < self.minItems
             ):
                 raise ValueError("maxItems must be greater than or equal to minItems.")
-            elif self.uniqueItems is None:
+            if self.uniqueItems is None:
                 self.uniqueItems = False
             if any(
                 i is not None
@@ -499,9 +499,9 @@ class FunctionPropertySchema(BaseModel, Generic[T]):
         if has_string:
             if self.minLength is not None and self.minLength < 0:
                 raise ValueError("minLength must be greater than or equal to 0.")
-            elif self.maxLength is not None and self.maxLength < 0:
+            if self.maxLength is not None and self.maxLength < 0:
                 raise ValueError("maxLength must be greater than or equal to 0.")
-            elif (
+            if (
                 self.maxLength is not None
                 and self.minLength is not None
                 and self.maxLength < self.minLength

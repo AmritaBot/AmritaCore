@@ -30,7 +30,7 @@ class TestMCPClient:
             mock_connect.assert_called_once()
 
     @pytest.mark.asyncio
-    @patch("amrita_core.tools.mcp.Client")
+    @patch("fastmcp.Client")
     async def test_connect(self, mock_client_class):
         # Create a mock client instance
         mock_client_instance = AsyncMock()
@@ -45,7 +45,8 @@ class TestMCPClient:
         await client._connect(update_tools=True)
 
         # Verify that the connection was successful
-        assert client.mcp_client is not None
+        assert client.mcp_client is mock_client_instance
+        mock_client_instance.__aenter__.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_simple_call(self, mcp_client):
@@ -239,15 +240,19 @@ class TestMultiClientManager:
         with pytest.raises(
             ValueError, match="Please provide MCP Server script or MCP Client"
         ):
-            manager.register_only()  # type: ignore
+            manager.register_only()  # pyright: ignore[reportCallIssue]
 
     @pytest.mark.asyncio
     async def test_initialize_this(self):
         manager = MultiClientManager()
-        with patch.object(manager, "_load_this") as mock_load:
+        client = MagicMock()
+        with (
+            patch.object(manager, "get_client_by_script", return_value=client),
+            patch.object(manager, "load_client") as mock_load,
+        ):
             result = await manager.initialize_this("test_script")
             assert result == manager
-            mock_load.assert_called_once()
+            mock_load.assert_awaited_once_with(client)
 
     def test_tools_wrapper(self):
         manager = MultiClientManager()
@@ -292,7 +297,7 @@ class TestToolModelCompat:
     """
 
     @pytest.mark.asyncio
-    @patch("amrita_core.tools.mcp.Client")
+    @patch("fastmcp.Client")
     async def test_refresh_tools_from_sdk_tool_model(self, mock_client_class):
         from mcp_types import Tool
 

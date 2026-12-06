@@ -12,7 +12,7 @@ from typing_extensions import Self
 
 from amrita_core.types.content import Content
 from amrita_core.types.tool import TOOL_RESULT_CONTENT
-from amrita_core.utils import _did_you_mean_hint
+from amrita_core.utils import did_you_mean_hint
 
 from .models import (
     FunctionDefinitionSchema,
@@ -132,14 +132,14 @@ class MultiToolsManager:
         if name in self._disabled_tools:
             self._disabled_tools.remove(name)
         else:
-            hint = _did_you_mean_hint(name, list(self._disabled_tools))
+            hint = did_you_mean_hint(name, list(self._disabled_tools))
             raise ValueError(f"Tool '{name}' is not disabled.{hint}")
 
     def disable_tool(self, name: str) -> None:
         if self.has_tool(name):
             self._disabled_tools.add(name)
         else:
-            hint = _did_you_mean_hint(name, list(self._models.keys()))
+            hint = did_you_mean_hint(name, list(self._models.keys()))
             raise ValueError(
                 f"Tool '{name}' does not exist or has been disabled.{hint}"
             )
@@ -332,7 +332,7 @@ def on_tools(
         data (FunctionDefinitionSchema): Function metadata
         custom_run (bool, optional): Whether to enable custom run mode. Defaults to False.
         strict (bool, optional): Whether to enable strict mode. Defaults to False.
-        show_call (bool, optional): Whether to show tool call. Defaults to True.
+        enable_if (Callable[[], bool], optional): Whether the tool is offered right now. Defaults to always.
         bound_to (MultiToolsManager | None, optional): Bound to tools manager. Defaults to None.
         concurrency_safe (bool | Callable[[dict[str, Any]], bool], optional):
             Whether calls of this tool may overlap sibling calls in one tool

@@ -453,12 +453,14 @@ class TestAgenticFallbackRenegotiates:
                     raise RuntimeError("boom")
                 return await _reflect(preset, call_func, config)
 
-            with patch("amrita_core.libchat._call_with_reflection", side_effect=flaky):
-                with pytest.raises(UnsupportedContentError) as excinfo:
-                    async for _ in agentic_call_completion(
-                        messages, preset=_preset("test-agentic-multi", "strong")
-                    ):
-                        pass
+            with (
+                patch("amrita_core.libchat._call_with_reflection", side_effect=flaky),
+                pytest.raises(UnsupportedContentError) as excinfo,
+            ):
+                async for _ in agentic_call_completion(
+                    messages, preset=_preset("test-agentic-multi", "strong")
+                ):
+                    pass
         finally:
             matcher._dead_at = datetime.now() - timedelta(minutes=1)
 

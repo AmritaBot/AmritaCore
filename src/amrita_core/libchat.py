@@ -31,7 +31,7 @@ from amrita_core.hook.event import (
 from amrita_core.hook.exception import FallbackFailed
 from amrita_core.preset import PresetManager
 from amrita_core.usage import SessionUsageProxy
-from amrita_core.utils import _did_you_mean_hint
+from amrita_core.utils import did_you_mean_hint
 
 from .config import AmritaConfig, get_config
 from .tools.models import ToolChoice, ToolFunctionSchema
@@ -454,7 +454,7 @@ async def _call_with_reflection(
 
     if not adapter_class:
         raise ValueError(
-            f"Undefined protocol adapter: {preset.protocol}. {_did_you_mean_hint(preset.protocol, list(AdapterManager().get_adapters().keys()))}"
+            f"Undefined protocol adapter: {preset.protocol}. {did_you_mean_hint(preset.protocol, list(AdapterManager().get_adapters().keys()))}"
         )
     debug_log(
         f"Using adapter {adapter_class.__name__} to handle protocol {preset.protocol}"
@@ -473,7 +473,6 @@ async def _call_with_reflection(
 async def _fire_fallback(
     preset: ModelPreset,
     exc: BaseException,
-    config: AmritaConfig,
     term: int,
     ctx_factory: Callable[[ModelPreset, BaseException, int], FallbackContext],
 ) -> ModelPreset:
@@ -486,7 +485,6 @@ async def _fire_fallback(
     Args:
         preset: The preset that just failed.
         exc: The exception that caused the failure.
-        config: Config providing ``llm.max_fallbacks`` / ``llm.max_retries``.
         term: Current attempt number (starting from 1).
         ctx_factory: Builds the concrete ``FallbackContext`` subclass for the
             failing gateway call (completion / tools / embedding).
@@ -534,7 +532,7 @@ async def _with_preset_fallback(
             logger.warning(
                 f"Because of `{e!s}`, LLM request failed, retrying ({i}/{config.llm.max_fallbacks})..."
             )
-            preset = await _fire_fallback(preset, e, config, i, ctx_factory)
+            preset = await _fire_fallback(preset, e, i, ctx_factory)
     raise FallbackFailed("Max preset fallbacks retries exceeded.")
 
 
@@ -633,7 +631,7 @@ async def call_completion(
             AsyncGenerator[COMPLETION_RETURNING, typing.Any],
         ]:
             if (
-                "text-gen" != adapter.get_type()
+                adapter.get_type() != "text-gen"
                 and "text-gen" not in adapter.get_type()
             ):
                 raise ValueError(
@@ -688,7 +686,6 @@ async def call_completion(
             preset = await _fire_fallback(
                 preset,
                 e,
-                config,
                 i,
                 lambda p, exc, term: CompletionFallbackContext(
                     p, exc, config, messages, term
@@ -750,7 +747,7 @@ async def agentic_call_completion(
                     " agentic_call_api"
                 )
             if (
-                "text-gen" != adapter.get_type()
+                adapter.get_type() != "text-gen"
                 and "text-gen" not in adapter.get_type()
             ):
                 raise ValueError(
@@ -809,7 +806,6 @@ async def agentic_call_completion(
             preset = await _fire_fallback(
                 preset,
                 e,
-                config,
                 i,
                 lambda p, exc, term: CompletionFallbackContext(
                     p, exc, config, messages, term
@@ -864,7 +860,7 @@ async def call_embedding(
         async def _call_embed(
             adapter: ModelAdapter,
         ) -> Sequence[EmbeddingChunk]:
-            if "embed" != adapter.get_type() and "embed" not in adapter.get_type():
+            if adapter.get_type() != "embed" and "embed" not in adapter.get_type():
                 raise ValueError(
                     f"Model adapter {adapter.get_type()} does not support embedding"
                 )
