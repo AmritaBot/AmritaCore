@@ -57,7 +57,7 @@ ChatObject 类是与 AI 对话的主要接口。它通过 `io_stream` 属性使�
 - `config` ([AmritaConfig](AmritaConfig.md) | None，可选)：覆盖全局配置的本调用配置（默认：None）
 - `preset` ([ModelPreset](ModelPreset.md) | None，可选)：本调用的模型预设（默认：None，运行时解析）
 - `backend` ([BackendSlots](BackendSlots.md) | None，可选)：提供记忆和能力后端的后端槽位。为 None 时两个槽位都使用 `LegacyBackend`（默认：None）
-- `chat_man` ([ChatManager](ChatManager.md) | None，可选)：本对象绑定的 `ChatManager`，默认为全局 `ChatManager`（默认：None）
+- `chat_man` ([BaseChatManager](ChatManager.md#扩展管理器) | None，可选)：负责本对象生命周期的管理器，可为任意 `BaseChatManager` 子类。默认为全局 `ChatManager`（默认：None）
 - `train_template` (Template | str，可选)：用于格式化系统消息的 Jinja2 模板（默认：DEFAULT_TEMPLATE）
 - `io_stream` (SuspendObjectStream[RESPONSE_TYPE] | None，可选)：外部 SuspendObjectStream 实例。为 None 时自动新建（默认：None）
 - `jinja2_vars` (dict[str, Any] | None，可选)：传给模板系统的自定义变量（默认：None）。**注意**：字典中的键不得与内置变量名（`train`、`memory`、`chatobj`、`config`）冲突，否则会因重复关键字参数而抛出 TypeError
