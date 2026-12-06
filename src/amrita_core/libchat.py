@@ -31,7 +31,7 @@ from amrita_core.hook.event import (
 from amrita_core.hook.exception import FallbackFailed
 from amrita_core.preset import PresetManager
 from amrita_core.usage import SessionUsageProxy
-from amrita_core.utils import _did_you_mean_hint
+from amrita_core.utils import did_you_mean_hint
 
 from .config import AmritaConfig, get_config
 from .tools.models import ToolChoice, ToolFunctionSchema
@@ -454,7 +454,7 @@ async def _call_with_reflection(
 
     if not adapter_class:
         raise ValueError(
-            f"Undefined protocol adapter: {preset.protocol}. {_did_you_mean_hint(preset.protocol, list(AdapterManager().get_adapters().keys()))}"
+            f"Undefined protocol adapter: {preset.protocol}. {did_you_mean_hint(preset.protocol, list(AdapterManager().get_adapters().keys()))}"
         )
     debug_log(
         f"Using adapter {adapter_class.__name__} to handle protocol {preset.protocol}"

@@ -127,7 +127,7 @@ def strategy_of(loop: AgentLoopState) -> "BaseReActAgentStrategy":
 
 def _state(loop: AgentLoopState) -> "AgentRunState":
     strategy = strategy_of(loop)
-    return strategy._init_run_state()
+    return strategy.init_run_state()
 
 
 # Predicates — the graph branches on these instead of the strategy deciding.
@@ -211,8 +211,8 @@ async def STEP_PREPARE(loop: AgentLoopState) -> None:
     drain is empty the second time.
     """
     st = strategy_of(loop)
-    st._ensure_step_tools()
-    await st._drain_peer_input()
+    st.ensure_step_tools()
+    await st.drain_peer_input()
 
 
 @Node()
@@ -320,11 +320,11 @@ def plan_status_note(rs: "AgentRunState") -> str:
 
 def inject_plan_status(stg: "BaseReActAgentStrategy") -> None:
     """Append the plan snapshot when it changed since the last injection."""
-    rs = stg._init_run_state()
+    rs = stg.init_run_state()
     snapshot = plan_status_snapshot(rs)
-    if snapshot is None or snapshot == stg._last_plan_snapshot:
+    if snapshot is None or snapshot == stg.last_plan_snapshot:
         return
-    stg._last_plan_snapshot = snapshot
+    stg.last_plan_snapshot = snapshot
     stg.ctx.message.append(
         Message(role="user", content=snapshot + plan_status_note(rs))
     )
@@ -335,7 +335,7 @@ def inject_plan_status(stg: "BaseReActAgentStrategy") -> None:
 
 async def decide_decomposition(stg: "BaseReActAgentStrategy") -> None:
     """One LLM call: simple mode or a DAG, with a degradation path."""
-    rs = stg._init_run_state()
+    rs = stg.init_run_state()
     prompt: list = [
         Message(role="system", content=DECOMPOSE_SYSTEM_PROMPT),
         *stg.ctx.message.unwrap(exclude_system=True),
@@ -374,7 +374,7 @@ async def decide_decomposition(stg: "BaseReActAgentStrategy") -> None:
         if rs.plan
         else ""
     )
-    await stg._emit_step_event(
+    await stg.emit_step_event(
         content=(
             "[step] decompose: "
             + ("simple mode (no DAG)" if rs.simple_mode else f"DAG [{dag_desc_str}]")
@@ -394,7 +394,7 @@ async def decide_decomposition(stg: "BaseReActAgentStrategy") -> None:
 
 async def summarize_step(stg: "BaseReActAgentStrategy") -> None:
     """One LLM call for the subject-predicate summary; raises on failure."""
-    rs = stg._init_run_state()
+    rs = stg.init_run_state()
     prompt: list = [
         Message(role="system", content=SUMMARY_SYSTEM_PROMPT),
         *stg.ctx.message.unwrap(exclude_system=True),
@@ -416,13 +416,13 @@ async def summarize_step(stg: "BaseReActAgentStrategy") -> None:
 
 def apply_summary_fallback(stg: "BaseReActAgentStrategy") -> None:
     """Keep the Step auditable when the summary call produced nothing usable."""
-    rs = stg._init_run_state()
+    rs = stg.init_run_state()
     rs.last_summary = StepSummary(verb="Completed", object=rs.current_phase or "")
 
 
 async def maybe_decompose(stg: "BaseReActAgentStrategy") -> None:
     """Decompose if the run state still needs it (no-op on the graph path)."""
-    if needs_decomposition(stg._init_run_state()):
+    if needs_decomposition(stg.init_run_state()):
         await decide_decomposition(stg)
 
 
@@ -432,7 +432,7 @@ def begin_step_for_current_state(stg: "BaseReActAgentStrategy") -> str:
     Returns ``"node"``, ``"simple"`` or ``"boundary"`` so a direct caller can
     log which branch a graph-driven run would have taken.
     """
-    rs = stg._init_run_state()
+    rs = stg.init_run_state()
     if rs.open_step_index == rs.step_index:
         # A graph STEP_BEGIN_* node already opened this Step; consume the mark.
         rs.open_step_index = -1
@@ -501,7 +501,7 @@ def apply_plan_update(stg: "BaseReActAgentStrategy", args: dict[str, Any]) -> No
     ``plan_revision``: the counter reports attempts, which is what the model
     is told when it asks whether its edit landed.
     """
-    rs = stg._init_run_state()
+    rs = stg.init_run_state()
     action = args.get("action")
     handler = PLAN_UPDATE_ACTIONS.get(action) if isinstance(action, str) else None
     if handler is not None:

@@ -244,7 +244,7 @@ class TestMultiClientManager:
     @pytest.mark.asyncio
     async def test_initialize_this(self):
         manager = MultiClientManager()
-        with patch.object(manager, "_load_this") as mock_load:
+        with patch.object(manager, "load_client") as mock_load:
             result = await manager.initialize_this("test_script")
             assert result == manager
             mock_load.assert_called_once()

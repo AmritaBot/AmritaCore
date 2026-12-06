@@ -70,6 +70,7 @@ select = [
     "PIE",   # flake8-pie
     "PLW",   # pylint warnings
     "ERA",   # eradicate
+    "SLF",   # flake8-self
 ]
 ignore = [
     "RUF036", # None at the end, preview.
@@ -84,11 +85,30 @@ ignore = [
     "B027",   # empty-method-without-abstract-decorator: optional hooks default to a no-op
     "PLW0603", # global-statement: the global config is a module-level singleton
 ]
+[tool.ruff.lint.flake8-self]
+extend-ignore-names = [
+    # ChatObject's DI handles, documented as the way to reach run state
+    "_di_ability",
+    "_di_loop",
+    "_di_resp",
+    # Read by AmritaBot to reach its per-run context
+    "_hook_args",
+    "_hook_kwargs",
+    "_raised_exc",
+    "_instance",     # singleton bookkeeping
+    "_initialized",  # singleton bookkeeping
+    "_request_id",   # OpenAI SDK's documented request id accessor
+    # amrita_sense stream/interpreter state with no public accessor yet
+    "_exc_ignored",
+    "_has_consumer",
+    "_queue_done",
+    "_wait_for_continue",
+]
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["amrita_sense.hook.matcher.Depends"]
 [tool.ruff.lint.per-file-ignores]
 "demo/*.py" = ["ASYNC250", "ERA001"]
-"tests/*.py" = ["ASYNC250", "PERF401"]
+"tests/*.py" = ["ASYNC250", "PERF401", "SLF001"]
 
 [tool.pyright]
 typeCheckingMode = "standard"

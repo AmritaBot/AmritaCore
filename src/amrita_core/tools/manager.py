@@ -12,7 +12,7 @@ from typing_extensions import Self
 
 from amrita_core.types.content import Content
 from amrita_core.types.tool import TOOL_RESULT_CONTENT
-from amrita_core.utils import _did_you_mean_hint
+from amrita_core.utils import did_you_mean_hint
 
 from .models import (
     FunctionDefinitionSchema,
@@ -132,14 +132,14 @@ class MultiToolsManager:
         if name in self._disabled_tools:
             self._disabled_tools.remove(name)
         else:
-            hint = _did_you_mean_hint(name, list(self._disabled_tools))
+            hint = did_you_mean_hint(name, list(self._disabled_tools))
             raise ValueError(f"Tool '{name}' is not disabled.{hint}")
 
     def disable_tool(self, name: str) -> None:
         if self.has_tool(name):
             self._disabled_tools.add(name)
         else:
-            hint = _did_you_mean_hint(name, list(self._models.keys()))
+            hint = did_you_mean_hint(name, list(self._models.keys()))
             raise ValueError(
                 f"Tool '{name}' does not exist or has been disabled.{hint}"
             )

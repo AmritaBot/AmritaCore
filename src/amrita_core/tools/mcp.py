@@ -40,7 +40,7 @@ from amrita_core.types import (
     TextContent,
 )
 from amrita_core.types.tool import TOOL_RESULT_CONTENT
-from amrita_core.utils import _did_you_mean_hint
+from amrita_core.utils import did_you_mean_hint
 
 from ._parser import resolve_transport
 from .manager import MultiToolsManager, ToolsManager
@@ -196,7 +196,7 @@ class MCPClient:
     async def bound_to(self, tm: ClientManager):
         try:
             tm.register_only(client=self)
-            await tm._load_this(self)
+            await tm.load_client(self)
         except Exception:
             with contextlib.suppress(Exception):
                 await tm.unregister_client(self.server_script)
@@ -395,7 +395,7 @@ class MultiClientManager:
             name = self.tools_remapping.get(tool_name) or tool_name
             if name in self.name_to_clients:
                 return self.name_to_clients[name]
-            hint = _did_you_mean_hint(tool_name, list(self.name_to_clients.keys()))
+            hint = did_you_mean_hint(tool_name, list(self.name_to_clients.keys()))
             raise RuntimeError(
                 f"Tool not found: '{tool_name}'"
                 f"{f' (remapped from `{name}`)' if name != tool_name else ''}."
@@ -444,7 +444,7 @@ class MultiClientManager:
                 self.name_to_clients.pop(name, None)
                 if remap := self.tools_remapping.pop(name, None):
                     self.reversed_remappings.pop(remap, None)
-        await self._load_this(client)
+        await self.load_client(client)
 
     async def initialize_scripts_all(
         self, scripts: Iterable[MCP_SERVER_SCRIPT_TYPE]
@@ -460,7 +460,7 @@ class MultiClientManager:
         client: MCPClient = self.get_client_by_script(server_script)
         async with self._lock:
             try:
-                await self._load_this(client)
+                await self.load_client(client)
             except Exception as e:
                 logger.error(f"Failed to initialize MCP Server@{server_script}: {e}")
                 if fail_then_raise:
@@ -469,7 +469,7 @@ class MultiClientManager:
                 self.clients.append(client)
         return self
 
-    async def _load_this(self, client: MCPClient, fail_then_raise=True):
+    async def load_client(self, client: MCPClient, fail_then_raise=True):
         try:
             tools_remapping_tmp = {}
             reversed_remappings_tmp = {}
@@ -528,13 +528,13 @@ class MultiClientManager:
             for client in deepcopy(self.clients):
                 await self.unregister_client(client.server_script, False)
                 self.register_only(client=client)
-                await self._load_this(client, fail_then_raise=False)
+                await self.load_client(client, fail_then_raise=False)
 
     async def initialize_all(self, lock: bool = True):
         """Connect to all MCP Servers"""
         async with self._lock if lock else nullcontext():
             for client in self.clients:
-                await self._load_this(client, False)
+                await self.load_client(client, False)
             self._is_initialized = True
 
     async def unregister_client(self, script_name: str | Path, lock: bool = True):

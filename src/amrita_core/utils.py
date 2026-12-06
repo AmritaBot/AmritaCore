@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from amrita_core.types import UniResponseUsage
 
 
-def _did_you_mean_hint(
+def did_you_mean_hint(
     candidate: str,
     choices: list[str],
     cutoff: float = 0.6,
@@ -177,9 +177,9 @@ def side_effect_import(
         raise TypeError("Side effect import only works for package")
 
     if (
-        _env.TEST_MODE.value and name_base not in _env._MODULE_LOADED
+        _env.TEST_MODE.value and name_base not in _env.MODULE_LOADED
     ) or not _env.TEST_MODE.value:
-        _env._MODULE_LOADED[name_base] = True
+        _env.MODULE_LOADED[name_base] = True
 
         for _, module_name, _ in pkgutil.iter_modules(module.__path__):
             if not r_raise:

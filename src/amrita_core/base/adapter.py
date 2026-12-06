@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal
 from amrita_sense.logging import logger
 
 from amrita_core.config import AmritaConfig, get_config
-from amrita_core.utils import _did_you_mean_hint
+from amrita_core.utils import did_you_mean_hint
 
 from ..tools.models import ToolChoice, ToolFunctionSchema
 from ..types import EmbeddingChunk, ModelInfo, ModelPreset, ToolCall, UniResponse
@@ -198,12 +198,12 @@ class AdapterManager:
     def __new__(cls):
         if cls.__instance is None:
             cls.__instance = super().__new__(cls)
-            cls.__instance._adapter_class = {}
         return cls.__instance
 
     def __init__(self):
         if not self.__inited:
             super().__init__()
+            self._adapter_class = {}
             self.__inited = True
 
     def get_adapters(self) -> dict[str, type[ModelAdapter]]:
@@ -217,7 +217,7 @@ class AdapterManager:
     def get_adapter(self, protocol: str) -> type[ModelAdapter]:
         """Get adapter"""
         if protocol not in self._adapter_class:
-            hint = _did_you_mean_hint(protocol, list(self._adapter_class.keys()))
+            hint = did_you_mean_hint(protocol, list(self._adapter_class.keys()))
             raise ValueError(f"No adapter found for protocol '{protocol}'.{hint}")
         return self._adapter_class[protocol]
 

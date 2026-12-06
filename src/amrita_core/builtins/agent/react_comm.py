@@ -128,7 +128,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
 
     def _record_tool_signature(self, tool_call: ToolCall) -> None:
         """Record a tool-call signature in the current Step (stall detection)."""
-        rs = self._init_run_state()
+        rs = self.init_run_state()
         try:
             sig = f"{tool_call.function.name}({hash(tool_call.function.arguments)})"
         except Exception:
@@ -148,7 +148,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
 
     def _detect_step_stall(self) -> bool:
         """True when the last N tool signatures within this Step are identical."""
-        rs = self._init_run_state()
+        rs = self.init_run_state()
         trigger = self.config.builtin.loop_reasoning_trigger
         return rs.is_stalled(trigger)
 
@@ -165,7 +165,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
         afterwards by ``after_iteration`` (retained as the context-level
         signal).
         """
-        rs = self._init_run_state()
+        rs = self.init_run_state()
         if rs.stall_injected or rs.exec_finished:
             return True
         trigger = self.config.builtin.loop_reasoning_trigger
@@ -181,7 +181,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
         ``iter_cond`` terminates the iteration loop immediately — without
         burning more tokens on repeated tool calls.
         """
-        rs = self._init_run_state()
+        rs = self.init_run_state()
         if rs.stall_injected or rs.exec_finished:
             return
         # Lifecycle hook: matchers may end the Step early (end_step=True) or raise StepAbortError to force-terminate the iteration loop.
@@ -205,7 +205,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
         Called once per Step; after injection the workflow condition
         ``iter_cond`` returns False so the Step ends immediately.
         """
-        rs = self._init_run_state()
+        rs = self.init_run_state()
         if rs.stall_injected:
             return
         self.ctx.message.append(
@@ -233,7 +233,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
         rs.exec_finished = True
         logger.warning("Stall detected — injected give-up prompt inside Step.")
         # Push the stall-recovery metadata.
-        await self._emit_step_event(
+        await self.emit_step_event(
             content=(
                 "[step] stall detected: repeated tool calls "
                 f"{rs.step_tool_signatures[-3:]}; injected give-up prompt."
@@ -274,7 +274,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
         with one summary message; ``slide`` drops it outright. The token
         baseline is reset either way.
         """
-        rs = self._init_run_state()
+        rs = self.init_run_state()
         compactor = ContextCompactor(
             config=self.config,
             preset=self.preset,
@@ -301,7 +301,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
             )
             rs.tokens.reset()
             rs.step_started_ts = time.time()
-            await self._emit_step_event(
+            await self.emit_step_event(
                 content=(
                     "[step] slide: prompt tokens "
                     f"{trigger_tokens} > threshold {compactor.threshold}; "
@@ -338,7 +338,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
             *result.messages,
         ]
         # Push the compression metadata.
-        await self._emit_step_event(
+        await self.emit_step_event(
             content=(
                 "[step] compress: prompt tokens "
                 f"{trigger_tokens} > threshold {compactor.threshold}; "
@@ -362,12 +362,12 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
         (bare run) a single implicit ``"execute"`` Step is used.
 
         Pending peer messages are drained first so the incoming Step sees
-        them as the latest context (see ``_drain_peer_input``).
+        them as the latest context (see ``drain_peer_input``).
         """
         # The native step loop always enters through intro_step - expose the plan-revision built-in exactly here (idempotent).
-        self._ensure_step_tools()
-        await self._drain_peer_input()
-        rs = self._init_run_state()
+        self.ensure_step_tools()
+        await self.drain_peer_input()
+        rs = self.init_run_state()
         # On the graph path NEEDS_DECOMPOSITION and the STEP_BEGIN_* branches
         # already ran; both helpers are no-ops when the state says so.
         from amrita_core.components import step_nodes
@@ -396,7 +396,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
                 if node.id == rs.current_step_id:
                     node_desc = node.description
                     break
-        await self._emit_step_event(
+        await self.emit_step_event(
             content=(
                 f"[step] enter {rs.current_phase or ''} #{rs.step_index}"
                 + (
@@ -426,7 +426,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
         - completes the current DAG node (``complete_current_node``);
         - between-Step token accounting + history compression.
         """
-        rs = self._init_run_state()
+        rs = self.init_run_state()
         # Stall detection is also done per-iteration inside the loop; here it is the idempotent fallback when the loop exits without stalling.
         if self._detect_step_stall() and not rs.stall_injected:
             await self._inject_give_up_prompt()
@@ -450,7 +450,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
                 f"{rs.last_summary.verb} {rs.last_summary.object}"
             )
         # Push the step-leave metadata.
-        await self._emit_step_event(
+        await self.emit_step_event(
             content=(
                 f"[step] leave {rs.current_phase or ''} #{rs.step_index}: "
                 + (
@@ -496,7 +496,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
         # Error detection reads the text view; image blocks must not look like an ERR prefix.
         if not content_text(func_response).startswith("ERROR"):
             return
-        rs = self._init_run_state()
+        rs = self.init_run_state()
         rs.tool_error_hints += 1
         if rs.tool_error_hints == 1:
             note = (
