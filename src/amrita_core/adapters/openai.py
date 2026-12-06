@@ -3,7 +3,6 @@ from typing import Literal, cast
 
 import openai
 from amrita_sense.logging import debug_log
-from openai._types import SequenceNotStr
 from openai.types.chat.chat_completion import ChatCompletion
 from openai.types.chat.chat_completion_chunk import ChatCompletionChunk
 from openai.types.chat.chat_completion_message_param import ChatCompletionMessageParam
@@ -556,8 +555,9 @@ class OpenAIAdapter(ModelAdapter):
             api_key=key,
             timeout=config.llm.llm_timeout,
         )
-        text_seq = cast(SequenceNotStr, texts)
-        response = await client.embeddings.create(input=text_seq, model=model, **kwargs)
+        response = await client.embeddings.create(
+            input=list(texts), model=model, **kwargs
+        )
         return [
             EmbeddingChunk.model_validate(i, from_attributes=True)
             for i in response.data
