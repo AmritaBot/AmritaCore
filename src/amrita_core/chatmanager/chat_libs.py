@@ -21,36 +21,44 @@ class ChatManager(BaseChatManager):
     """Default manager: keeps up to ``maxitems`` finished turns per session.
 
     Finished turns stay inspectable through :meth:`get_objs` until a later
-    turn trims them. Retention is bounded per session only; projects that
-    need eviction across sessions should subclass :class:`BaseChatManager`.
+    turn trims them. The session table itself is bounded by ``max_sessions``:
+    once it overflows, the least recently active sessions that have no running
+    turn are dropped together with their finished-turn history.
     """
 
     running_chat_object: dict[str, list[ChatObject]] = field(default_factory=dict)
     running_chat_object_id2map: dict[str, ChatObjectMeta] = field(default_factory=dict)
+    max_sessions: int = 1024
     _lock: aiologic.Lock = field(default_factory=aiologic.Lock)
 
     def clean_obj(self, k: str, maxitems: int = 10) -> bool:
-        """
-        Clean up running chat objects under the specified key, keeping only the first maxitems objects,
-        removing any excess finished parts
+        """Clean up the chat objects stored under ``k``.
+
+        Unfinished turns are always kept; finished ones are trimmed to at most
+        ``maxitems``, preserving their original order. The session key is
+        removed once nothing is left under it.
 
         Args:
-            k (str): Session ID
-            maxitems (int, optional): Maximum number of objects. Defaults to 10.
+            k (str): Session ID.
+            maxitems (int, optional): Number of finished objects to keep; must
+                be non-negative. Defaults to 10.
 
         Returns:
-            bool: Whether the cleanup was performed
+            bool: Whether anything was removed.
         """
         objs = self.running_chat_object.get(k)
-        if objs is not None and len(objs) > maxitems:
-            dropped_obj = objs[maxitems:]
-            objs = [obj for obj in dropped_obj if not obj.is_done()] + objs[:maxitems]
-            dropped_obj = [obj for obj in dropped_obj if obj.is_done()]
-            for obj in dropped_obj:
-                self.running_chat_object_id2map.pop(obj.stream_id, None)
-            self.running_chat_object[k] = objs
-            return bool(dropped_obj)
-        return False
+        if objs is None:
+            return False
+        dropped = [obj for obj in objs if obj.is_done()][maxitems:]
+        dropped_ids = {id(obj) for obj in dropped}
+        kept = [obj for obj in objs if id(obj) not in dropped_ids]
+        if kept:
+            self.running_chat_object[k] = kept
+        else:
+            del self.running_chat_object[k]
+        for obj in dropped:
+            self.running_chat_object_id2map.pop(obj.stream_id, None)
+        return len(kept) != len(objs)
 
     def get_all_objs(self) -> list[ChatObjectMeta]:
         """
@@ -77,7 +85,8 @@ class ChatManager(BaseChatManager):
 
     async def clean_chat_objects(self, maxitems: int = 10) -> None:
         """
-        Asynchronously clean up all running chat objects, limiting the number of objects for each key to no more than 10
+        Asynchronously clean up all running chat objects, keeping at most
+        ``maxitems`` finished objects per session
         """
         async with self._lock:
             for key in list(
@@ -96,8 +105,28 @@ class ChatManager(BaseChatManager):
             meta = chat_object.get_snapshot()
             self.running_chat_object_id2map[chat_object.stream_id] = meta
             key = chat_object.session_id
-            self.running_chat_object.setdefault(key, []).insert(0, chat_object)
+            # Re-insert so dict order runs from least to most recently active.
+            objs = self.running_chat_object.pop(key, [])
+            objs.insert(0, chat_object)
+            self.running_chat_object[key] = objs
             self.clean_obj(key)
+            self._evict_idle_sessions()
+
+    def _evict_idle_sessions(self) -> None:
+        """Drop least recently active sessions that have no running object.
+
+        Must be called with ``self._lock`` held. ``add_chat_object`` re-inserts
+        the active key so dict order runs from least to most recently active.
+        Running turns are never dropped; if every session is busy the table
+        stays over ``max_sessions`` until the next eviction run.
+        """
+        if len(self.running_chat_object) <= self.max_sessions:
+            return
+        for k in list(self.running_chat_object):
+            if len(self.running_chat_object) <= self.max_sessions:
+                break
+            if all(obj.is_done() for obj in self.running_chat_object[k]):
+                self.clean_obj(k, 0)
 
     def release(self, chat_object: ChatObject) -> None:
         """
