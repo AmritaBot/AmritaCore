@@ -26,7 +26,7 @@ def _fastmcp_httpx():
     object attached to a transport has to come from the matching flavour.
     """
     module = sys.modules[SSETransport.__module__]
-    return getattr(module, "httpx2", None) or getattr(module, "httpx")
+    return getattr(module, "httpx2", None) or module.httpx
 
 
 class TestExtraProtocol:
@@ -164,11 +164,12 @@ class TestEdgeCases:
         t = resolve_transport("sse+http://my-mcp-server.local/sse")
         assert isinstance(t, SSETransport)
 
-    def test_streamable_with_auth_is_passthrough(self):
-        """streamable doesn't attach auth, but shouldn't crash."""
+    def test_streamable_with_auth_attaches_basic_auth(self):
         t = resolve_transport("streamable+http://user:pwd@host/mcp")
-        # StreamableHttpTransport is returned, auth is simply ignored
         assert isinstance(t, StreamableHttpTransport)
+        expected = _fastmcp_httpx().BasicAuth("user", "pwd")
+        assert isinstance(t.auth, type(expected))
+        assert vars(t.auth) == vars(expected)
 
 
 class TestRegistryIntegrity:

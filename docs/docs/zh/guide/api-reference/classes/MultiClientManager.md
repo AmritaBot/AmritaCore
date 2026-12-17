@@ -227,7 +227,7 @@ await manager.reinitialize_all()
 
 **注意：** 用于工具注册的内部方法。
 
-### `_load_this(client: MCPClient, fail_then_raise: bool = True) -> None`
+### `load_client(client: MCPClient, fail_then_raise: bool = True) -> None`
 
 从客户端加载工具并以冲突解决方式注册它们的内部方法。
 

@@ -3,7 +3,6 @@ from typing import Literal, cast
 
 import openai
 from amrita_sense.logging import debug_log
-from openai._types import SequenceNotStr
 from openai.types.chat.chat_completion import ChatCompletion
 from openai.types.chat.chat_completion_chunk import ChatCompletionChunk
 from openai.types.chat.chat_completion_message_param import ChatCompletionMessageParam
@@ -200,43 +199,42 @@ class OpenAIAdapter(ModelAdapter):
                     except IndexError:
                         break
 
-        else:
-            if isinstance(completion, ChatCompletion):
-                if (
-                    reas_chunk := getattr(
-                        completion.choices[0].message, "reasoning_content", None
-                    )
-                ) is not None:
-                    reasoning = str(reas_chunk)
-                    yield MessageWithMetadata(
-                        content=reasoning,
-                        metadata=MessageMetadataPayload(
-                            type="reasoning_chunk", extra_type="cot_chunk"
-                        ),
-                    )
-                meta = RequestMetadata(
-                    model=completion.model,
-                    original_request_id=completion._request_id,
-                    stop_sequence=None,
-                    stop_reason=(
-                        R2R_MAP.get(completion.choices[0].finish_reason)
-                        if completion.choices[0].finish_reason
-                        else None
+        elif isinstance(completion, ChatCompletion):
+            if (
+                reas_chunk := getattr(
+                    completion.choices[0].message, "reasoning_content", None
+                )
+            ) is not None:
+                reasoning = str(reas_chunk)
+                yield MessageWithMetadata(
+                    content=reasoning,
+                    metadata=MessageMetadataPayload(
+                        type="reasoning_chunk", extra_type="cot_chunk"
                     ),
                 )
-                response = (
-                    completion.choices[0].message.content
-                    if completion.choices[0].message.content is not None
-                    else ""
+            meta = RequestMetadata(
+                model=completion.model,
+                original_request_id=completion._request_id,
+                stop_sequence=None,
+                stop_reason=(
+                    R2R_MAP.get(completion.choices[0].finish_reason)
+                    if completion.choices[0].finish_reason
+                    else None
+                ),
+            )
+            response = (
+                completion.choices[0].message.content
+                if completion.choices[0].message.content is not None
+                else ""
+            )
+            debug_log(response)
+            yield response
+            if completion.usage:
+                uni_usage = UniResponseUsage.model_validate(
+                    completion.usage, from_attributes=True
                 )
-                debug_log(response)
-                yield response
-                if completion.usage:
-                    uni_usage = UniResponseUsage.model_validate(
-                        completion.usage, from_attributes=True
-                    )
-            else:
-                raise RuntimeError("Received unexpected response type")
+        else:
+            raise RuntimeError("Received unexpected response type")
         yield UniResponse(
             role="assistant",
             content=response,
@@ -556,8 +554,9 @@ class OpenAIAdapter(ModelAdapter):
             api_key=key,
             timeout=config.llm.llm_timeout,
         )
-        text_seq = cast(SequenceNotStr, texts)
-        response = await client.embeddings.create(input=text_seq, model=model, **kwargs)
+        response = await client.embeddings.create(
+            input=list(texts), model=model, **kwargs
+        )
         return [
             EmbeddingChunk.model_validate(i, from_attributes=True)
             for i in response.data

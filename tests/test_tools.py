@@ -18,7 +18,7 @@ class TestMultiToolsManager:
 
     def setup_method(self):
         """Reset state before each test method"""
-        pass  # MultiToolsManager has no global state to reset
+        # MultiToolsManager has no global state to reset
 
     def test_initialization(self):
         """Test initialization functionality"""

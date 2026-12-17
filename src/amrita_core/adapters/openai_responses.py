@@ -199,8 +199,8 @@ def _to_input_items(messages: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
             parts = _content_parts(content, assistant=True)
             if parts:
                 items.append({"type": "message", "role": "assistant", "content": parts})
-            for call in msg.get("tool_calls") or []:
-                call = call if isinstance(call, dict) else call.model_dump()
+            for raw_call in msg.get("tool_calls") or []:
+                call = raw_call if isinstance(raw_call, dict) else raw_call.model_dump()
                 function = call.get("function") or {}
                 items.append(
                     {

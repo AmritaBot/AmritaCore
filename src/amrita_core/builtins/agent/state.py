@@ -10,7 +10,7 @@ workflow nodes only need to read/write this state via DI.
 from __future__ import annotations
 
 import time
-from graphlib import TopologicalSorter
+from graphlib import CycleError, TopologicalSorter
 from typing import TYPE_CHECKING
 
 from pydantic import Field
@@ -255,7 +255,7 @@ class AgentRunState(BaseModel):
                 node.id: set(node.depends_on) for node in self.plan
             }
             order = list(TopologicalSorter(graph).static_order())
-        except Exception:
+        except CycleError:
             # Cyclic plan: fall back to first node with satisfied deps.
             for node in self.plan:
                 if node.id in done:

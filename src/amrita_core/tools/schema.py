@@ -200,13 +200,13 @@ def python_type_to_property_schema(
     description = description or "No description"
     if python_type is str:
         return FunctionPropertySchema(type="string", description=description)
-    elif python_type is int:
+    if python_type is int:
         return FunctionPropertySchema(type="integer", description=description)
-    elif python_type is float:
+    if python_type is float:
         return FunctionPropertySchema(type="number", description=description)
-    elif python_type is bool:
+    if python_type is bool:
         return FunctionPropertySchema(type="boolean", description=description)
-    elif python_type is Any or python_type is object:
+    if python_type is Any or python_type is object:
         raise ValueError(f"Type {python_type} is not allowed in tool parameters")
 
     if _is_pydantic_model(python_type):
@@ -244,13 +244,13 @@ def python_type_to_property_schema(
                 type="array", description=description, items=item_schema
             )
 
-        elif origin is dict:
+        if origin is dict:
             raise ValueError(
                 "Dict types are not supported in tool parameters. Use Pydantic "
                 "models to define object structures."
             )
 
-        elif origin is typing.Literal:
+        if origin is typing.Literal:
             allowed = get_args(python_type)
             if not allowed:
                 raise ValueError("Literal must have at least one value")
@@ -278,7 +278,7 @@ def python_type_to_property_schema(
                 enum=list(allowed),
             )
 
-        elif origin is typing.Union or origin is types.UnionType:
+        if origin is typing.Union or origin is types.UnionType:
             args = get_args(python_type)
             non_none_types = [arg for arg in args if arg is not type(None)]
 

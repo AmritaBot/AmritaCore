@@ -271,9 +271,13 @@ try:
                             AnthropicAdapter._convert_content_to_blocks(content)
                         )
                     if tool_calls:
-                        for tc in tool_calls:
-                            # tc may be a dict or ToolCall object
-                            tc = tc if isinstance(tc, dict) else tc.model_dump()
+                        for raw_tc in tool_calls:
+                            # raw_tc may be a dict or ToolCall object
+                            tc = (
+                                raw_tc
+                                if isinstance(raw_tc, dict)
+                                else raw_tc.model_dump()
+                            )
                             func = tc.get("function", {})
                             blocks.append(
                                 {
@@ -324,11 +328,11 @@ try:
             """Convert internal ToolChoice to Anthropic tool_choice parameter"""
             if choice is None or choice == "auto":
                 return {"type": "auto"}
-            elif choice == "none":
+            if choice == "none":
                 return {"type": "none"}
-            elif choice == "required":
+            if choice == "required":
                 return {"type": "any"}
-            elif isinstance(choice, ToolFunctionSchema):
+            if isinstance(choice, ToolFunctionSchema):
                 return {
                     "type": "tool",
                     "name": choice.function.name,

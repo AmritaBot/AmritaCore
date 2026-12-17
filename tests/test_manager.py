@@ -1,4 +1,5 @@
-from typing import Any, Literal
+from collections.abc import Awaitable, Callable
+from typing import Any, Literal, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -156,7 +157,6 @@ def test_parse_google_docstring():
         Returns:
             bool: The return value.
         """
-        pass
 
     desc, params = _parse_google_docstring(sample_function.__doc__)
 
@@ -174,9 +174,9 @@ def test_python_type_to_property_schema():
     assert python_type_to_property_schema(float, ns).type == "number"
     assert python_type_to_property_schema(bool, ns).type == "boolean"
     with pytest.raises(ValueError):  # noqa: PT011
-        python_type_to_property_schema(list, globalns=ns).type
+        python_type_to_property_schema(list, globalns=ns)
     with pytest.raises(ValueError):  # noqa: PT011
-        python_type_to_property_schema(dict, ns).type
+        python_type_to_property_schema(dict, ns)
     with pytest.raises(ValueError):  # noqa: PT011
         python_type_to_property_schema(Any, ns)
 
@@ -270,7 +270,8 @@ async def test_simple_tool_decorator():
     tool = manager.get_tool("add_number")
 
     if tool is not None:
-        result = await tool.func({"a": 5, "b": 3})  # type: ignore
+        func = cast(Callable[[dict[str, Any]], Awaitable[Any]], tool.func)
+        result = await func({"a": 5, "b": 3})
         assert result == "8"  # Note: simple_tool converts result to string
 
     manager.remove_tool("add_number")

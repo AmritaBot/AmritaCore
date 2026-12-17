@@ -39,20 +39,23 @@ def _httpx_module() -> Any:
     return httpx
 
 
+def _auth(username: str | None, password: str | None) -> Any:
+    """Basic auth for a user and password, a bearer token for a user alone."""
+    if username and password:
+        return _httpx_module().BasicAuth(username, password)
+    return username or None
+
+
 def _make_sse_transport(
     url: str, username: str | None, password: str | None
 ) -> SSETransport:
-    if username and password:
-        return SSETransport(url=url, auth=_httpx_module().BasicAuth(username, password))
-    if username:
-        return SSETransport(url=url, auth=username)
-    return SSETransport(url=url)
+    return SSETransport(url=url, auth=_auth(username, password))
 
 
 def _make_streamable_transport(
     url: str, username: str | None, password: str | None
 ) -> StreamableHttpTransport:
-    return StreamableHttpTransport(url=url)
+    return StreamableHttpTransport(url=url, auth=_auth(username, password))
 
 
 # Registry: extra -> factory(url, username, password)

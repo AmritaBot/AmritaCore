@@ -44,10 +44,11 @@ if not __debug__:  # fast-fail in optimized mode
     raise RuntimeError(
         "AmritaCore is running in optimized mode, which will affect functionality. Please run without -O or --optimize flag."
     )
+import importlib
+
 from amrita_sense.logging import debug_log, logger
 from amrita_sense.streaming import SuspendObjectStream
 
-from amrita_core.base.adapter import AdapterManager
 from amrita_core.base.backend import BillingBackend, NullBillingBackend
 
 from . import adapters
@@ -102,7 +103,7 @@ from .types import (
     UniResponse,
     UniResponseUsage,
 )
-from .utils import load_and_notice, side_effect_import
+from .utils import side_effect_import
 
 
 async def load_amrita():
@@ -121,8 +122,9 @@ async def minimal_init(config: AmritaConfig | None = None) -> None:
 
 logger.info("Loading adapters......")
 
-load_and_notice(adapters, "Adapters")
-logger.debug(f"Loaded adapters: {','.join(AdapterManager().get_adapters().keys())}")
+# Imported for their registration side effect; optional SDK adapters load on first lookup.
+importlib.import_module(".adapters.openai", __name__)
+importlib.import_module(".adapters.openai_responses", __name__)
 
 __all__ = [
     "AbilityBackend",

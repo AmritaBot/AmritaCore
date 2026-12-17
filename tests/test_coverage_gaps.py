@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING, Literal
 from unittest.mock import MagicMock
 
@@ -95,10 +96,8 @@ def _make_ability_context() -> AbilityContext:
     from amrita_core.preset import PresetManager
 
     pm = PresetManager()
-    try:
+    with contextlib.suppress(ValueError):  # already registered from previous test
         pm.add_preset(ModelPreset(model="gpt-3.5", name="cov-gap-default", api_key="k"))
-    except ValueError:
-        pass  # already registered from previous test
     pm.set_default_preset("cov-gap-default")
     return AbilityContext(presets=pm)
 

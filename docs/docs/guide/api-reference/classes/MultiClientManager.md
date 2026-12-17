@@ -227,7 +227,7 @@ Creates a wrapper function for tool execution that can be registered as a tool h
 
 **Note:** Internal method used for tool registration.
 
-### `_load_this(client: MCPClient, fail_then_raise: bool = True) -> None`
+### `load_client(client: MCPClient, fail_then_raise: bool = True) -> None`
 
 Internal method to load tools from a client and register them with conflict resolution.
 
