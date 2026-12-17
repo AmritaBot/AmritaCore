@@ -80,7 +80,9 @@ class ChatManager(BaseChatManager):
         Asynchronously clean up all running chat objects, limiting the number of objects for each key to no more than 10
         """
         async with self._lock:
-            for key in list(self.running_chat_object): # Copy list to avoid state issues.
+            for key in list(
+                self.running_chat_object
+            ):  # Copy list to avoid state issues.
                 self.clean_obj(key, maxitems)
 
     async def add_chat_object(self, chat_object: ChatObject) -> None:
