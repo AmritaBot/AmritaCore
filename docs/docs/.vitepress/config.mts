@@ -454,10 +454,6 @@ export default withMermaid({
                 link: "/guide/api-reference/classes/ReActAgentStrategy",
               },
               {
-                text: "ReactConfig",
-                link: "/guide/api-reference/classes/ReactConfig",
-              },
-              {
                 text: "RequestMetadata",
                 link: "/guide/api-reference/classes/RequestMetadata",
               },
@@ -835,10 +831,6 @@ export default withMermaid({
               {
                 text: "ReActAgentStrategy",
                 link: "/zh/guide/api-reference/classes/ReActAgentStrategy",
-              },
-              {
-                text: "ReactConfig",
-                link: "/zh/guide/api-reference/classes/ReactConfig",
               },
               {
                 text: "RequestMetadata",

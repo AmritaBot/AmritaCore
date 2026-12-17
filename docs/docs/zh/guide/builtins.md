@@ -5,7 +5,7 @@
 | 工具                                | 用途                                                                 |
 | ----------------------------------- | -------------------------------------------------------------------- |
 | `STOP_TOOL`（`agent_stop`）         | 结束工具循环；agent 直接作答                                         |
-| `REASONING_TOOL`（`reasoning`）     | 显式推理步骤（非原生 thinking 模式）                                 |
+| `REASONING_TOOL`（`reasoning`）     | 自然语言推理（非原生 thinking 模式）                                 |
 | `UPDATE_STEP_TOOL`（`update_step`） | 修订任务计划：`replan` / `mark_done` / `add_step` / `remove_step`    |
 | `PROCESS_MESSAGE`                   | 向用户报告 agent 进度（`function_config.agent_middle_message` 启用） |
 
@@ -20,8 +20,7 @@
 | ------------------------------------ | ------------------------------------------------------ | ---------------------------------------------------------- |
 | `function_call`                      | —                                                      | 工具开始/结束（`is_done`）                                 |
 | `reasoning_chunk`                    | `cot_chunk`                                            | thinking 模式推理流式                                      |
-| `reasoning` / `structured_reasoning` | —                                                      | 推理摘要                                                   |
-| `reflection`                         | —                                                      | 停止后反思结果                                             |
+| `reasoning`                          | —                                                      | 推理摘要                                                   |
 | `error`                              | `loop_reasoning`                                       | 循环检测错误通知                                           |
 | `step`                               | `decompose` / `intro` / `leave` / `stall` / `compress` | Step 循环生命周期（见 [Step 循环](advanced/step-loop.md)） |
 

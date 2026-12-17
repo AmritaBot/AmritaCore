@@ -95,7 +95,7 @@ flowchart LR
   `agent.tool_call` / `agent.tool_return` 事件。`PROCESS_MESSAGE`
   （`processing_message`）**不属于**这一类：它是常规的 `custom_run` 工具，由
   `function_config.agent_middle_message` 开关控制，因此会经过事件。
-  `REFLECTION_TOOL` 只在反思阶段内部使用。见[内置能力](../builtins.md)。
+  见[内置能力](../builtins.md)。
 - **停滞护栏**：相同签名重复 `loop_reasoning_trigger` 次时，调用在**执行前**
   被取消，返回 `"Cancelled: Reach the max limit of repeatly calling tool."`
 - **生命周期事件**让 matcher 改写参数、取消、改写结果或跳过追加。

@@ -21,7 +21,6 @@ from amrita_core.builtins.types import (
     AgentStepStallMetadata,
 )
 from amrita_core.components.compaction import ContextCompactor
-from amrita_core.tools.models import ToolFunctionSchema
 from amrita_core.types import (
     Function,
     Message,
@@ -37,13 +36,6 @@ if TYPE_CHECKING:
 
 from ..tools import REASONING_TOOL
 from .react_base import BaseReActAgentStrategy
-
-
-def _resolve_tool_name(tool: ToolFunctionSchema | dict) -> str:
-    """Resolve the function name from a tool schema (object or dict form)."""
-    if isinstance(tool, dict):
-        return tool.get("function", {}).get("name", "")
-    return tool.function.name
 
 
 class ReActAgentStrategy(BaseReActAgentStrategy):
@@ -636,25 +628,6 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
         tools = self.tools.copy()
         if config.builtin.agent_thought_mode.startswith("reasoning"):
             tools.append(REASONING_TOOL)
-
-        if (
-            self._predicted_tools
-            and hasattr(config.builtin, "react_config")
-            and config.builtin.react_config is not None
-            and config.builtin.react_config.reasoning_aware_tools
-        ):
-            prioritized = [
-                t for t in tools if _resolve_tool_name(t) in self._predicted_tools
-            ]
-            others = [
-                t for t in tools if _resolve_tool_name(t) not in self._predicted_tools
-            ]
-            tools = prioritized + others
-            logger.debug(
-                f"Reasoning-aware tools:"
-                f" {[_resolve_tool_name(t) for t in prioritized]}"
-                f" ahead of {len(others)} others"
-            )
 
         response_msg: UniResponse[
             str | None, list[ToolCall] | None

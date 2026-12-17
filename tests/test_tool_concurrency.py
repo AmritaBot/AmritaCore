@@ -16,7 +16,6 @@ from amrita_core.builtins.agent import ReActAgentStrategy
 from amrita_core.builtins.tools import (
     PROCESS_MESSAGE,
     REASONING_TOOL,
-    REFLECTION_TOOL,
     STOP_TOOL,
     UPDATE_STEP_TOOL,
 )
@@ -184,7 +183,6 @@ class TestGrouping:
         for builtin in (
             STOP_TOOL,
             REASONING_TOOL,
-            REFLECTION_TOOL,
             UPDATE_STEP_TOOL,
             PROCESS_MESSAGE,
         ):

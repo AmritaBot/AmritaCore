@@ -118,7 +118,6 @@ agent = create_agent(
 | [FunctionConfig](classes/FunctionConfig.md)         | 功能行为：上下文、工具调用上限、参数校验、MCP 客户端     |
 | [LLMConfig](classes/LLMConfig.md)                   | LLM 行为：token 限制、重试、回退、历史压缩               |
 | [BuiltinAgentConfig](classes/BuiltinAgentConfig.md) | 内置 agent 策略：工具调用模式、思考模式、停滞检测        |
-| [ReactConfig](classes/ReactConfig.md)               | ReAct 推理增强：结构化推理、反思、工具预测               |
 
 ## 聊天管理
 
