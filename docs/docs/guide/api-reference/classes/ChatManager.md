@@ -4,7 +4,7 @@
 
 ## Overview
 
-`ChatManager` is a dataclass that maintains two data structures:
+`ChatManager` is the default implementation of `BaseChatManager`. It is a dataclass that maintains two data structures:
 
 - `running_chat_object`: A dictionary mapping session IDs to lists of active `ChatObject` instances
 - `running_chat_object_id2map`: A dictionary mapping stream IDs to `ChatObjectMeta` metadata snapshots
@@ -15,7 +15,7 @@ A global singleton instance `chat_manager` is available for convenience.
 
 | Attribute                    | Type                                 | Description                               |
 | ---------------------------- | ------------------------------------ | ----------------------------------------- |
-| `running_chat_object`        | `defaultdict[str, list[ChatObject]]` | Active chat objects grouped by session ID |
+| `running_chat_object`        | `dict[str, list[ChatObject]]`          | Active chat objects grouped by session ID |
 | `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`          | Metadata snapshots keyed by stream ID     |
 | `_lock`                      | `aiologic.Lock`                      | Async lock for thread-safe operations     |
 
@@ -48,6 +48,8 @@ Get all active chat objects for a given session ID.
 
 **Returns:** `list[ChatObject]` — List of chat objects for the session
 
+Returns a copy. Finished turns stay listed until a later turn trims them; an unknown session yields an empty list and creates no state.
+
 ### `async clean_chat_objects(maxitems: int = 10) -> None`
 
 Asynchronously clean up all running chat objects across all sessions, limiting each session to `maxitems` objects.
@@ -63,6 +65,33 @@ Register a new `ChatObject` instance with the manager. Creates a metadata snapsh
 **Parameters:**
 
 - `chat_object` (`ChatObject`): The chat object instance to register
+
+### `release(chat_object: ChatObject) -> None`
+
+Called by `ChatObject._entry` when a turn finishes, for both normal completion and failures. The default implementation drops the live metadata snapshot and runs a leak guard; the finished object itself stays listed until trimmed.
+
+**Parameters:**
+
+- `chat_object` (`ChatObject`): The chat object whose turn just finished
+
+## Extending the Manager
+
+`ChatObject` only depends on the abstract `BaseChatManager` protocol, not on this class. The global `ChatManager` is bound automatically, and any subclass can be injected per chat object to own retention and eviction policy:
+
+```python
+from amrita_core.chatmanager import BaseChatManager, ChatObject
+
+
+class TtlChatManager(BaseChatManager):
+    """Keep finished turns only while their session is still active."""
+
+    ...
+
+
+chat = ChatObject(..., chat_man=TtlChatManager())
+```
+
+`release()` must stay synchronous and must not raise: it runs inside the `finally` block of the chat pipeline.
 
 ## Global Instance
 

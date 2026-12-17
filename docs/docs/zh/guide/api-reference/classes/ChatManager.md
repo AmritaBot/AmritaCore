@@ -4,7 +4,7 @@
 
 ## 概述
 
-`ChatManager` 是一个数据类，维护两个数据结构：
+`ChatManager` 是 `BaseChatManager` 的默认实现。它是一个数据类，维护两个数据结构：
 
 - `running_chat_object`：将会话 ID 映射到活跃 `ChatObject` 实例列表的字典
 - `running_chat_object_id2map`：将流 ID 映射到 `ChatObjectMeta` 元数据快照的字典
@@ -15,7 +15,7 @@
 
 | 属性                         | 类型                                 | 描述                         |
 | ---------------------------- | ------------------------------------ | ---------------------------- |
-| `running_chat_object`        | `defaultdict[str, list[ChatObject]]` | 按会话 ID 分组的活跃聊天对象 |
+| `running_chat_object`        | `dict[str, list[ChatObject]]`          | 按会话 ID 分组的活跃聊天对象 |
 | `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`          | 按流 ID 索引的元数据快照     |
 | `_lock`                      | `aiologic.Lock`                      | 线程安全的异步锁             |
 
@@ -47,7 +47,7 @@
 
 - `session_id` (`str`)：用户会话 ID
 
-**返回：** `list[ChatObject]` — 该会话的聊天对象列表
+**返回：** `list[ChatObject]` — 该会话的聊天对象列表（副本）。已完成的轮次在被后续轮次裁剪前仍可查到；未知会话返回空列表，且不会产生新的状态记录。
 
 ### `async clean_chat_objects(maxitems: int = 10) -> None`
 
@@ -65,6 +65,33 @@
 **参数：**
 
 - `chat_object` (`ChatObject`)：要注册的聊天对象实例
+
+### `release(chat_object: ChatObject) -> None`
+
+轮次结束时由 `ChatObject._entry` 调用，正常完成与异常退出都会触发。默认实现会移除实时元数据快照并执行泄漏检查；已完成的对象本身会保留到被裁剪为止。
+
+**参数：**
+
+- `chat_object` (`ChatObject`)：刚结束轮次的聊天对象
+
+## 扩展管理器
+
+`ChatObject` 只依赖抽象协议 `BaseChatManager`，不依赖本类。未指定时自动绑定全局 `ChatManager`；也可以按聊天对象注入任意子类，由其自行决定保留与淘汰策略：
+
+```python
+from amrita_core.chatmanager import BaseChatManager, ChatObject
+
+
+class TtlChatManager(BaseChatManager):
+    """仅在会话仍活跃时保留已完成的轮次。"""
+
+    ...
+
+
+chat = ChatObject(..., chat_man=TtlChatManager())
+```
+
+`release()` 必须保持同步且不得抛出异常：它运行在聊天流水线的 `finally` 块中。
 
 ## 全局实例
 

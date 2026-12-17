@@ -58,7 +58,7 @@ every parameter after `preset` is keyword-only.
 - `config` ([AmritaConfig](AmritaConfig.md) | None, optional): Configuration settings for the chat that overrides the global configuration (default: None)
 - `preset` ([ModelPreset](ModelPreset.md) | None, optional): Model preset for the chat (default: None, resolved at runtime)
 - `backend` ([BackendSlots](BackendSlots.md) | None, optional): Backend slots providing memory and ability backends. If None, a `LegacyBackend` is used for both slots (default: None)
-- `chat_man` ([ChatManager](ChatManager.md) | None, optional): `ChatManager` this object is bound to. Defaults to the global `ChatManager` (default: None)
+- `chat_man` ([BaseChatManager](ChatManager.md#extending-the-manager) | None, optional): Manager that owns this object's lifecycle; any `BaseChatManager` subclass. Defaults to the global `ChatManager` (default: None)
 - `train_template` (Template | str, optional): Jinja2 template used to format system message (default: DEFAULT_TEMPLATE)
 - `io_stream` (SuspendObjectStream[RESPONSE_TYPE] | None, optional): External SuspendObjectStream instance to use. If None, a new one is created automatically (default: None)
 - `jinja2_vars` (dict[str, Any] | None, optional): Variables to be passed to the template system for custom template variables (default: None). **Important**: Keys in this dictionary must NOT match built-in variable names (`train`, `memory`, `chatobj`, `config`) as this would cause a TypeError due to duplicate keyword arguments.

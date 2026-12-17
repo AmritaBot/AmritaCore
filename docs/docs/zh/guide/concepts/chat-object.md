@@ -38,8 +38,8 @@ flowchart LR
   `hasattr(self, "_task")`。`_entry()` 自身会再检查 `_is_running` / `_is_done`，
   若对象已在运行或已完成则抛出 `RuntimeError`。
 - 退出时设置 `_is_done`，`set_queue_done()` 向响应通道写入 EOF，打上 `end_at`
-  时间戳，从 `ChatManager.running_chat_object_id2map` 中移除，并由
-  `ChatManager.clean_obj()` 强制限制每个会话保留的对象数量。
+  时间戳，然后调用 `BaseChatManager.release()`。默认的 `ChatManager` 会移除实时快照
+  并执行泄漏检查；已完成的对象在后续轮次裁剪前仍可查看。
 - **中间件**（`middleware=...`）可包装整个工作流；设置后会跳过解释器，直接
   等待该中间件。
 

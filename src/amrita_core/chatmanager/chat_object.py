@@ -81,7 +81,8 @@ from amrita_core.types.memory import MemoryModel
 from amrita_core.usage import SessionUsageProxy
 from amrita_core.utils import get_current_datetime_timestamp
 
-from .chat_libs import ChatManager, chat_manager
+from .base import BaseChatManager
+from .chat_libs import chat_manager
 from .chat_obj_meta import ChatObjectMeta
 
 RESPONSE_CALLBACK_TYPE = Callable[[RESPONSE_TYPE], Awaitable[Any]] | None
@@ -146,7 +147,7 @@ class ChatObject:
     )  # Middleware for the whole workflow, will be set in __init__.
 
     # ChatObject temp storage
-    _chatman: ChatManager
+    _chatman: BaseChatManager
 
     # DI context references — component nodes read/write these via extra_args type injection
     _di_ability: AbilityState
@@ -195,7 +196,7 @@ class ChatObject:
         preset: ModelPreset | None = None,
         *,
         backend: BackendSlots | None = None,
-        chat_man: ChatManager | None = None,
+        chat_man: BaseChatManager | None = None,
         train_template: Template = DEFAULT_TEMPLATE,
         io_stream: SuspendObjectStream[RESPONSE_TYPE] | None = None,
         jinja2_vars: dict[str, Any] | None = None,
@@ -219,8 +220,9 @@ class ChatObject:
             preset: Preset used for this call. Defaults to None (resolved at runtime).
             backend: Backend slots for memory and ability I/O. Defaults to
                 LegacyBackend for both slots.
-            chat_man: ChatManager that ChatObject will be bound to.
-                Defaults to the global ChatManager.
+            chat_man: Manager that owns this chat object's lifecycle.
+                Any :class:`BaseChatManager` subclass; defaults to the global
+                :class:`ChatManager` instance.
             train_template: Jinja2 template used to format the system message.
             io_stream: External SuspendObjectStream instance.
                 If None, a new one is created automatically.
@@ -274,7 +276,9 @@ class ChatObject:
         _strategy = agent_strategy
         _bke_opt = backend_options or DatabackendOptions()
 
-        self._chatman = chat_man or chat_manager
+        # Identity check on purpose: a manager may legitimately be falsy
+        # (e.g. ``__len__`` over an empty table) and must not be replaced.
+        self._chatman = chat_manager if chat_man is None else chat_man
         # Hook args
         hook_kwargs = hook_kwargs or {}
         self._hook_kwargs = hook_kwargs
@@ -598,14 +602,7 @@ class ChatObject:
                     )
                     self.io_stream._queue_done = True
                 self.end_at = datetime.now(utc)
-                self._chatman.running_chat_object_id2map.pop(self.stream_id, None)
-                if self._chatman.clean_obj(
-                    self.session_id, 10000
-                ):  # A hard limit just to avoid memory leaks
-                    logger.warning(
-                        "Detected too many chat objects in session id `%s`! Please check if there are any memory leaks!",
-                        self.session_id,
-                    )
+                self._chatman.release(self)
                 logger.debug("Chat event processing completed")
 
         else:
