@@ -31,7 +31,7 @@ class TestMessageContent:
     def test_abstract_message_content(self):
         """Test that MessageContent is abstract and cannot be instantiated"""
         with pytest.raises(TypeError):
-            MessageContent("test")  # type: ignore
+            MessageContent("test")  # pyright: ignore[reportAbstractUsage]
 
     def test_string_message_content(self):
         """Test StringMessageContent functionality"""
@@ -234,7 +234,7 @@ class TestAdapterManager:
             __abstract__ = True
 
             @staticmethod
-            def get_adapter_protocol():  # type: ignore
+            def get_adapter_protocol():  # pyright: ignore[reportIncompatibleMethodOverride]
                 return ("valid", 123)  # Contains non-string
 
         with pytest.raises(

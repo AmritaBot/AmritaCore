@@ -19,9 +19,9 @@ class DirtyList(list):
         self._parent = parent
         self._attr = attr
 
-    def _mark_dirty(self):
+    def mark_dirty(self):
         """Notify the parent model that this attribute has been modified."""
-        self._parent._mark_dirty(self._attr)
+        self._parent.mark_dirty(self._attr)
 
     def _wrap_value(self, value: Any) -> Any:
         """Wrap a value as a dirty-aware container if it is a list, dict or set."""
@@ -33,35 +33,35 @@ class DirtyList(list):
         """Append an item and mark the attribute as dirty."""
         item = self._wrap_value(item)
         super().append(item)
-        self._mark_dirty()
+        self.mark_dirty()
 
     def extend(self, iterable):
         """Extend the list and mark the attribute as dirty."""
         iterable = [self._wrap_value(i) for i in iterable]
         super().extend(iterable)
-        self._mark_dirty()
+        self.mark_dirty()
 
     def insert(self, index, item):
         """Insert an item at the given index and mark the attribute as dirty."""
         item = self._wrap_value(item)
         super().insert(index, item)
-        self._mark_dirty()
+        self.mark_dirty()
 
     def remove(self, item):
         """Remove the first occurrence of an item and mark the attribute as dirty."""
         super().remove(item)
-        self._mark_dirty()
+        self.mark_dirty()
 
     def pop(self, index: SupportsIndex = -1):
         """Pop an item at the given index and mark the attribute as dirty."""
         result = super().pop(index)
-        self._mark_dirty()
+        self.mark_dirty()
         return result
 
     def clear(self):
         """Clear all items and mark the attribute as dirty."""
         super().clear()
-        self._mark_dirty()
+        self.mark_dirty()
 
     def __setitem__(self, index, item):
         """Set an item by index and mark the attribute as dirty."""
@@ -70,24 +70,24 @@ class DirtyList(list):
         else:
             item = self._wrap_value(item)
         super().__setitem__(index, item)
-        self._mark_dirty()
+        self.mark_dirty()
 
     def __delitem__(self, index):
         """Delete an item by index and mark the attribute as dirty."""
         super().__delitem__(index)
-        self._mark_dirty()
+        self.mark_dirty()
 
     def __iadd__(self, other):
         """In-place addition and mark the attribute as dirty."""
         other = [self._wrap_value(i) for i in other]
         super().__iadd__(other)
-        self._mark_dirty()
+        self.mark_dirty()
         return self
 
     def __imul__(self, other):
         """In-place multiplication and mark the attribute as dirty."""
         super().__imul__(other)
-        self._mark_dirty()
+        self.mark_dirty()
         return self
 
     def __getitem__(self, index):
@@ -105,9 +105,9 @@ class DirtyDict(dict):
         self._parent = parent
         self._attr = attr
 
-    def _mark_dirty(self):
+    def mark_dirty(self):
         """Notify the parent model that this attribute has been modified."""
-        self._parent._mark_dirty(self._attr)
+        self._parent.mark_dirty(self._attr)
 
     def _wrap_value(self, value: Any) -> Any:
         """Wrap a value as a dirty-aware container if it is a list, dict or set."""
@@ -119,29 +119,29 @@ class DirtyDict(dict):
         """Set a key-value pair and mark the attribute as dirty."""
         value = self._wrap_value(value)
         super().__setitem__(key, value)
-        self._mark_dirty()
+        self.mark_dirty()
 
     def __delitem__(self, key):
         """Delete a key and mark the attribute as dirty."""
         super().__delitem__(key)
-        self._mark_dirty()
+        self.mark_dirty()
 
     def pop(self, key, default=None):
         """Pop a key and mark the attribute as dirty."""
         result = super().pop(key, default)
-        self._mark_dirty()
+        self.mark_dirty()
         return result
 
     def popitem(self):
         """Pop an arbitrary key-value pair and mark the attribute as dirty."""
         result = super().popitem()
-        self._mark_dirty()
+        self.mark_dirty()
         return result
 
     def clear(self):
         """Clear all items and mark the attribute as dirty."""
         super().clear()
-        self._mark_dirty()
+        self.mark_dirty()
 
     def update(self, *args, **kwargs):
         """Update with another dict and mark the attribute as dirty."""
@@ -149,14 +149,14 @@ class DirtyDict(dict):
         for k, v in other.items():
             other[k] = self._wrap_value(v)
         super().update(other)
-        self._mark_dirty()
+        self.mark_dirty()
 
     def setdefault(self, key, default=None):
         """Set a default value for a key and mark the attribute as dirty if the key is new."""
         default = self._wrap_value(default)
         result = super().setdefault(key, default)
         if key not in self:
-            self._mark_dirty()
+            self.mark_dirty()
         return self._wrap_value(result)
 
     def __getitem__(self, key):
@@ -172,58 +172,58 @@ class DirtySet(set):
         self._parent = parent
         self._attr = attr
 
-    def _mark_dirty(self):
+    def mark_dirty(self):
         """Notify the parent model that this attribute has been modified."""
-        self._parent._mark_dirty(self._attr)
+        self._parent.mark_dirty(self._attr)
 
     def add(self, element):
         """Add an element and mark the attribute as dirty."""
         super().add(element)
-        self._mark_dirty()
+        self.mark_dirty()
 
     def remove(self, element):
         """Remove an element and mark the attribute as dirty."""
         super().remove(element)
-        self._mark_dirty()
+        self.mark_dirty()
 
     def discard(self, element):
         """Discard an element and mark the attribute as dirty."""
         super().discard(element)
-        self._mark_dirty()
+        self.mark_dirty()
 
     def pop(self):
         """Pop an arbitrary element and mark the attribute as dirty."""
         result = super().pop()
-        self._mark_dirty()
+        self.mark_dirty()
         return result
 
     def clear(self):
         """Clear all elements and mark the attribute as dirty."""
         super().clear()
-        self._mark_dirty()
+        self.mark_dirty()
 
     def __ior__(self, other):
         """In-place union (|=) and mark the attribute as dirty."""
         super().__ior__(other)
-        self._mark_dirty()
+        self.mark_dirty()
         return self
 
     def __iand__(self, other):
         """In-place intersection (&=) and mark the attribute as dirty."""
         super().__iand__(other)
-        self._mark_dirty()
+        self.mark_dirty()
         return self
 
     def __isub__(self, other):
         """In-place difference (-=) and mark the attribute as dirty."""
         super().__isub__(other)
-        self._mark_dirty()
+        self.mark_dirty()
         return self
 
     def __ixor__(self, other):
         """In-place symmetric difference (^=) and mark the attribute as dirty."""
         super().__ixor__(other)
-        self._mark_dirty()
+        self.mark_dirty()
         return self
 
 
@@ -258,13 +258,13 @@ class DirtyAwareModel(BaseModel):
 
         def __setattr__(self, name, value):
             """Set an attribute, wrap the value if needed, and mark it as dirty."""
-            if name in ("dirtyvars__",):
+            if name == "dirtyvars__":
                 object.__setattr__(self, name, value)
                 return
 
             wrapped = self._wrap_if_needed(name, value)
             super().__setattr__(name, wrapped)
-            self._mark_dirty(name)
+            self.mark_dirty(name)
 
         def __getattribute__(self, name: str) -> Any:
             """Get an attribute, automatically wrapping nested containers as dirty-aware."""
@@ -280,8 +280,8 @@ class DirtyAwareModel(BaseModel):
                 object.__setattr__(self, name, wrapped)
                 return wrapped
             # It is unlikely that anyone would nest several layers deep within an ORM model, so a simple handling is sufficient here.
-            elif isinstance(value, BaseModel):
-                self._mark_dirty(name)
+            if isinstance(value, BaseModel):
+                self.mark_dirty(name)
 
             return value
 
@@ -291,7 +291,7 @@ class DirtyAwareModel(BaseModel):
             return _wrap_container(value, self, name)
         return value
 
-    def _mark_dirty(self, name: str):
+    def mark_dirty(self, name: str):
         """Mark a specific attribute as dirty."""
         if name.startswith("__") or name.endswith("__"):
             return

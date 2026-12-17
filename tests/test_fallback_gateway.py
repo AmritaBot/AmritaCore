@@ -88,7 +88,7 @@ class TestCompletionFallback:
                 yield "Hello"
                 yield UniResponse(content="Hello", tool_calls=[], usage=None)
 
-            side_effect = [RuntimeError("boom"), lambda: ok_stream()]
+            side_effect = [RuntimeError("boom"), ok_stream]
 
             with patch(
                 "amrita_core.libchat._call_with_reflection",
@@ -111,15 +111,17 @@ class TestCompletionFallback:
     @pytest.mark.asyncio
     async def test_no_matcher_raises_fallback_failed(self, config, preset_a):
         """Without a matcher swapping the preset, FallbackFailed is raised."""
-        with patch(
-            "amrita_core.libchat._call_with_reflection",
-            side_effect=RuntimeError("boom"),
+        with (
+            patch(
+                "amrita_core.libchat._call_with_reflection",
+                side_effect=RuntimeError("boom"),
+            ),
+            pytest.raises(FallbackFailed, match="No preset fallback"),
         ):
-            with pytest.raises(FallbackFailed, match="No preset fallback"):
-                async for _ in call_completion(
-                    [Message(role="user", content="Hi")], preset_a, config
-                ):
-                    pass
+            async for _ in call_completion(
+                [Message(role="user", content="Hi")], preset_a, config
+            ):
+                pass
 
     @pytest.mark.asyncio
     async def test_exhausted_attempts_raise_fallback_failed(
@@ -185,17 +187,19 @@ class TestToolsFallback:
 
     @pytest.mark.asyncio
     async def test_no_matcher_raises_fallback_failed(self, config, preset_a):
-        with patch(
-            "amrita_core.libchat._call_with_reflection",
-            side_effect=RuntimeError("boom"),
+        with (
+            patch(
+                "amrita_core.libchat._call_with_reflection",
+                side_effect=RuntimeError("boom"),
+            ),
+            pytest.raises(FallbackFailed, match="No preset fallback"),
         ):
-            with pytest.raises(FallbackFailed, match="No preset fallback"):
-                await tools_caller(
-                    [Message(role="user", content="Weather?")],
-                    _make_tools(),
-                    preset_a,
-                    config=config,
-                )
+            await tools_caller(
+                [Message(role="user", content="Weather?")],
+                _make_tools(),
+                preset_a,
+                config=config,
+            )
 
 
 class TestEmbeddingFallback:
@@ -227,12 +231,14 @@ class TestEmbeddingFallback:
 
     @pytest.mark.asyncio
     async def test_no_matcher_raises_fallback_failed(self, config, preset_a):
-        with patch(
-            "amrita_core.libchat._call_with_reflection",
-            side_effect=RuntimeError("boom"),
+        with (
+            patch(
+                "amrita_core.libchat._call_with_reflection",
+                side_effect=RuntimeError("boom"),
+            ),
+            pytest.raises(FallbackFailed, match="No preset fallback"),
         ):
-            with pytest.raises(FallbackFailed, match="No preset fallback"):
-                await call_embedding(["hello world"], preset_a, config)
+            await call_embedding(["hello world"], preset_a, config)
 
     @pytest.mark.asyncio
     async def test_single_string_rejected(self, config, preset_a):

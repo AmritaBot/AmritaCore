@@ -1,8 +1,8 @@
-# type: ignore
 import importlib.util
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -81,19 +81,25 @@ class TestOpenAIAdapter:
     async def test_call_api_non_streaming(self, adapter, mock_messages):
         """Test call_api with non-streaming response"""
         # Mock the OpenAI client response
-        mock_completion = ChatCompletion(
-            id="chatcmpl-123",
-            choices=[
-                {
-                    "index": 0,
-                    "message": {"role": "assistant", "content": "Hello there!"},
-                    "finish_reason": "stop",
-                }
-            ],
-            created=1234567890,
-            model="gpt-3.5-turbo",
-            object="chat.completion",
-            usage={"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+        mock_completion = ChatCompletion.model_validate(
+            {
+                "id": "chatcmpl-123",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": "Hello there!"},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "created": 1234567890,
+                "model": "gpt-3.5-turbo",
+                "object": "chat.completion",
+                "usage": {
+                    "prompt_tokens": 10,
+                    "completion_tokens": 5,
+                    "total_tokens": 15,
+                },
+            }
         )
         object.__setattr__(mock_completion, "_request_id", "req_mock_001")
 
@@ -118,18 +124,20 @@ class TestOpenAIAdapter:
     @pytest.mark.asyncio
     async def test_call_api_non_streaming_empty_content(self, adapter, mock_messages):
         """Test call_api with non-streaming response that has empty content"""
-        mock_completion = ChatCompletion(
-            id="chatcmpl-123",
-            choices=[
-                {
-                    "index": 0,
-                    "message": {"role": "assistant", "content": None},
-                    "finish_reason": "stop",
-                }
-            ],
-            created=1234567890,
-            model="gpt-3.5-turbo",
-            object="chat.completion",
+        mock_completion = ChatCompletion.model_validate(
+            {
+                "id": "chatcmpl-123",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": None},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "created": 1234567890,
+                "model": "gpt-3.5-turbo",
+                "object": "chat.completion",
+            }
         )
         object.__setattr__(mock_completion, "_request_id", "req_mock_002")
 
@@ -150,18 +158,20 @@ class TestOpenAIAdapter:
     @staticmethod
     def _stop_completion(text: str = "Hello there!") -> ChatCompletion:
         """Minimal non-streaming completion used by the ``stop`` regression tests."""
-        completion = ChatCompletion(
-            id="chatcmpl-stop",
-            choices=[
-                {
-                    "index": 0,
-                    "message": {"role": "assistant", "content": text},
-                    "finish_reason": "stop",
-                }
-            ],
-            created=1234567890,
-            model="gpt-3.5-turbo",
-            object="chat.completion",
+        completion = ChatCompletion.model_validate(
+            {
+                "id": "chatcmpl-stop",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": text},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "created": 1234567890,
+                "model": "gpt-3.5-turbo",
+                "object": "chat.completion",
+            }
         )
         object.__setattr__(completion, "_request_id", "req_mock_stop")
         return completion
@@ -237,20 +247,22 @@ class TestOpenAIAdapter:
             ),
             type="function",
         )
-        mock_completion = ChatCompletion(
-            id="chatcmpl-123",
-            choices=[
-                {
-                    "index": 0,
-                    "message": ChatCompletionMessage(
-                        role="assistant", content=None, tool_calls=[mock_tool_call]
-                    ),
-                    "finish_reason": "tool_calls",
-                }
-            ],
-            created=1234567890,
-            model="gpt-3.5-turbo",
-            object="chat.completion",
+        mock_completion = ChatCompletion.model_validate(
+            {
+                "id": "chatcmpl-123",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": ChatCompletionMessage(
+                            role="assistant", content=None, tool_calls=[mock_tool_call]
+                        ),
+                        "finish_reason": "tool_calls",
+                    }
+                ],
+                "created": 1234567890,
+                "model": "gpt-3.5-turbo",
+                "object": "chat.completion",
+            }
         )
         object.__setattr__(mock_completion, "_request_id", "req_mock_003")
 
@@ -275,11 +287,13 @@ class TestOpenAIAdapter:
     @pytest.mark.asyncio
     async def test_call_tools_specific_function_choice(self, adapter, mock_messages):
         """Test call_tools with specific function tool choice"""
-        tool_schema = ToolFunctionSchema(
-            function={
-                "name": "specific_function",
-                "description": "A test function",
-                "parameters": {"type": "object", "properties": {}},
+        tool_schema = ToolFunctionSchema.model_validate(
+            {
+                "function": {
+                    "name": "specific_function",
+                    "description": "A test function",
+                    "parameters": {"type": "object", "properties": {}},
+                }
             }
         )
         mock_tool_call = ChatCompletionMessageToolCall(
@@ -289,20 +303,22 @@ class TestOpenAIAdapter:
             ),
             type="function",
         )
-        mock_completion = ChatCompletion(
-            id="chatcmpl-123",
-            choices=[
-                {
-                    "index": 0,
-                    "message": ChatCompletionMessage(
-                        role="assistant", content=None, tool_calls=[mock_tool_call]
-                    ),
-                    "finish_reason": "tool_calls",
-                }
-            ],
-            created=1234567890,
-            model="gpt-3.5-turbo",
-            object="chat.completion",
+        mock_completion = ChatCompletion.model_validate(
+            {
+                "id": "chatcmpl-123",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": ChatCompletionMessage(
+                            role="assistant", content=None, tool_calls=[mock_tool_call]
+                        ),
+                        "finish_reason": "tool_calls",
+                    }
+                ],
+                "created": 1234567890,
+                "model": "gpt-3.5-turbo",
+                "object": "chat.completion",
+            }
         )
         object.__setattr__(mock_completion, "_request_id", "req_mock_004")
 
@@ -323,20 +339,22 @@ class TestOpenAIAdapter:
     @pytest.mark.asyncio
     async def test_call_tools_no_tool_calls(self, adapter, mock_messages):
         """Test call_tools when no tool calls are returned"""
-        mock_completion = ChatCompletion(
-            id="chatcmpl-123",
-            choices=[
-                {
-                    "index": 0,
-                    "message": ChatCompletionMessage(
-                        role="assistant", content="No tools needed", tool_calls=None
-                    ),
-                    "finish_reason": "stop",
-                }
-            ],
-            created=1234567890,
-            model="gpt-3.5-turbo",
-            object="chat.completion",
+        mock_completion = ChatCompletion.model_validate(
+            {
+                "id": "chatcmpl-123",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": ChatCompletionMessage(
+                            role="assistant", content="No tools needed", tool_calls=None
+                        ),
+                        "finish_reason": "stop",
+                    }
+                ],
+                "created": 1234567890,
+                "model": "gpt-3.5-turbo",
+                "object": "chat.completion",
+            }
         )
         object.__setattr__(mock_completion, "_request_id", "req_mock_005")
 
@@ -398,20 +416,22 @@ class TestOpenAIAdapter:
     @pytest.mark.asyncio
     async def test_call_tools_with_string_tool_choice(self, adapter, mock_messages):
         """Test call_tools with string tool choice to cover client creation path"""
-        mock_completion = ChatCompletion(
-            id="chatcmpl-123",
-            choices=[
-                {
-                    "index": 0,
-                    "message": ChatCompletionMessage(
-                        role="assistant", content="No tools needed", tool_calls=None
-                    ),
-                    "finish_reason": "stop",
-                }
-            ],
-            created=1234567890,
-            model="gpt-3.5-turbo",
-            object="chat.completion",
+        mock_completion = ChatCompletion.model_validate(
+            {
+                "id": "chatcmpl-123",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": ChatCompletionMessage(
+                            role="assistant", content="No tools needed", tool_calls=None
+                        ),
+                        "finish_reason": "stop",
+                    }
+                ],
+                "created": 1234567890,
+                "model": "gpt-3.5-turbo",
+                "object": "chat.completion",
+            }
         )
         object.__setattr__(mock_completion, "_request_id", "req_mock_006")
 
@@ -671,9 +691,10 @@ class TestAnthropicAdapter:
         converted = AnthropicAdapter._convert_messages(messages)
 
         assistant = next(m for m in converted if m["role"] == "assistant")
-        assert [b["type"] for b in assistant["content"]] == ["text", "tool_use"]
-        assert assistant["content"][0]["text"] == "Let me look that up."
-        assert assistant["content"][1]["name"] == "lookup"
+        blocks = cast(list[dict[str, Any]], assistant["content"])
+        assert [b["type"] for b in blocks] == ["text", "tool_use"]
+        assert blocks[0]["text"] == "Let me look that up."
+        assert blocks[1]["name"] == "lookup"
 
     def test_convert_messages_user_text(self):
         """Test _convert_messages with user text message"""
@@ -859,10 +880,12 @@ class TestAnthropicAdapter:
             function=FunctionDefinitionSchema(
                 name="get_weather",
                 description="Get the current weather",
-                parameters=FunctionParametersSchema(
-                    type="object",
-                    properties={"location": {"type": "string"}},
-                    required=["location"],
+                parameters=FunctionParametersSchema.model_validate(
+                    {
+                        "type": "object",
+                        "properties": {"location": {"type": "string"}},
+                        "required": ["location"],
+                    }
                 ),
             ),
             strict=False,
@@ -895,10 +918,12 @@ class TestAnthropicAdapter:
             function=FunctionDefinitionSchema(
                 name="calculate",
                 description="Perform calculation",
-                parameters=FunctionParametersSchema(
-                    type="object",
-                    properties={"expression": {"type": "string"}},
-                    required=["expression"],
+                parameters=FunctionParametersSchema.model_validate(
+                    {
+                        "type": "object",
+                        "properties": {"expression": {"type": "string"}},
+                        "required": ["expression"],
+                    }
                 ),
             ),
             strict=True,
@@ -949,11 +974,13 @@ class TestAnthropicAdapter:
 
     def test_convert_tool_choice_specific_function(self):
         """Test _convert_tool_choice with specific ToolFunctionSchema"""
-        tool_schema = ToolFunctionSchema(
-            function={
-                "name": "get_weather",
-                "description": "Get weather",
-                "parameters": {"type": "object", "properties": {}},
+        tool_schema = ToolFunctionSchema.model_validate(
+            {
+                "function": {
+                    "name": "get_weather",
+                    "description": "Get weather",
+                    "parameters": {"type": "object", "properties": {}},
+                }
             }
         )
         choice = AnthropicAdapter._convert_tool_choice(tool_schema)
@@ -963,7 +990,7 @@ class TestAnthropicAdapter:
     def test_convert_tool_choice_invalid(self):
         """Test _convert_tool_choice with invalid choice raises ValueError"""
         with pytest.raises(ValueError, match="Invalid choice: invalid_choice"):
-            AnthropicAdapter._convert_tool_choice("invalid_choice")
+            AnthropicAdapter._convert_tool_choice("invalid_choice")  # pyright: ignore[reportArgumentType]
 
     @pytest.mark.asyncio
     async def test_call_api_non_streaming(self, anthropic_adapter, simple_messages):
@@ -973,7 +1000,7 @@ class TestAnthropicAdapter:
 
         mock_message = MagicMock()
         mock_message.content = [TextBlock(text="Hello there!", type="text")]
-        mock_message.usage = Usage(input_tokens=10, output_tokens=5, total_tokens=15)
+        mock_message.usage = Usage(input_tokens=10, output_tokens=5)
         mock_message.model = "claude-3-opus-20240229"
         mock_message.stop_sequence = None
         mock_message.stop_reason = "end_turn"
@@ -1025,9 +1052,7 @@ class TestAnthropicAdapter:
         # Create a mock final message
         mock_final_message = MagicMock()
         mock_final_message.content = [TextBlock(text="Hello there!", type="text")]
-        mock_final_message.usage = Usage(
-            input_tokens=10, output_tokens=5, total_tokens=15
-        )
+        mock_final_message.usage = Usage(input_tokens=10, output_tokens=5)
         mock_final_message.model = "claude-3-opus-20240229"
         mock_final_message.stop_sequence = None
         mock_final_message.stop_reason = "end_turn"
@@ -1100,9 +1125,7 @@ class TestAnthropicAdapter:
 
         mock_final_message = MagicMock()
         mock_final_message.content = [TextBlock(text="", type="text")]
-        mock_final_message.usage = Usage(
-            input_tokens=10, output_tokens=0, total_tokens=10
-        )
+        mock_final_message.usage = Usage(input_tokens=10, output_tokens=0)
         mock_final_message.model = "claude-3-opus-20240229"
         mock_final_message.stop_sequence = None
         mock_final_message.stop_reason = "end_turn"
@@ -1160,7 +1183,7 @@ class TestAnthropicAdapter:
             TextBlock(text="First part", type="text"),
             TextBlock(text=" Second part", type="text"),
         ]
-        mock_message.usage = Usage(input_tokens=15, output_tokens=10, total_tokens=25)
+        mock_message.usage = Usage(input_tokens=15, output_tokens=10)
         mock_message.model = "claude-3-opus-20240229"
         mock_message.stop_sequence = None
         mock_message.stop_reason = "end_turn"
@@ -1184,6 +1207,7 @@ class TestAnthropicAdapter:
             assert results[0] == "First part Second part"
             assert isinstance(results[1], UniResponse)
             assert results[1].content == "First part Second part"
+            assert results[1].usage is not None
             assert results[1].usage.prompt_tokens == 15
             assert results[1].usage.completion_tokens == 10
 
@@ -1260,6 +1284,6 @@ class TestOpenAIToolSerialization:
         )
         converted = _convert_tools([tool])
         assert converted[0]["type"] == "function"
-        assert converted[0]["function"]["strict"] is True
+        assert converted[0]["function"].get("strict") is True
         # `type` must survive: the provider rejects a tool without it
         assert "type" in converted[0]

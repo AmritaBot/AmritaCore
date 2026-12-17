@@ -203,7 +203,7 @@ AgentStepXxxMetadata)` raises `TypeError` — discriminate with
 **Root cause**: three things must line up, and each has failed historically:
 
 1. **The tool must be visible.** `UPDATE_STEP_TOOL` is only exposed when the
-   step loop is active (`_ensure_step_tools` on `intro_step`). Without the
+   step loop is active (`ensure_step_tools` on `intro_step`). Without the
    step-loop workflow, the model cannot see `update_step` at all.
 2. **The plan must be in context.** `_inject_plan_status()` writes a
    `[Plan status]` snapshot at Step intro — but only when the snapshot

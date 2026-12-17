@@ -631,15 +631,17 @@ class ChatObject:
         return messages
 
 
-#  Retained workflow nodes (use DI _di_xxx refs)
+#  Retained workflow nodes
 
 
 @Node(SuspendEnum.PRECOMPLE)
-async def _pre_runner(chat_obj: ChatObject):
-    wok = chat_obj._di_working
-    ab = chat_obj._di_ability
-    input_ctx = chat_obj._di_input
-    mem_ctx = chat_obj._di_memory
+async def _pre_runner(
+    chat_obj: ChatObject,
+    wok: WorkingState,
+    ab: AbilityState,
+    input_ctx: GeneralInput,
+    mem_ctx: MemoryContext,
+):
     assert wok.context_wrap is not None, "Context wrap must be built before pre-runner"
     assert mem_ctx.memory is not None, "Memory must be loaded before pre-runner"
     logger.debug(
@@ -728,12 +730,14 @@ def _prepare_strategy(
 
 
 @Node(SuspendEnum.COMPLE)
-async def _post_runner(chat_obj: ChatObject):
-    wok = chat_obj._di_working
-    ab = chat_obj._di_ability
-    input_ctx = chat_obj._di_input
-    mem_ctx = chat_obj._di_memory
-    resp = chat_obj._di_resp
+async def _post_runner(
+    chat_obj: ChatObject,
+    wok: WorkingState,
+    ab: AbilityState,
+    input_ctx: GeneralInput,
+    mem_ctx: MemoryContext,
+    resp: RespState,
+):
     assert wok.context_wrap is not None, "Context wrap must be set before post-runner"
     assert resp.response is not None, "Response must be set before post-runner"
     assert mem_ctx.memory is not None, "Memory must be loaded before post-runner"

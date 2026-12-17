@@ -27,10 +27,10 @@ class RateConfig(BaseModel):
 
     per: int = Field(default=1000, gt=0, description="Token bundle the prices refer to")
     input: Decimal = Field(
-        default=Decimal("0"), description="Price per `per` input tokens"
+        default=Decimal(0), description="Price per `per` input tokens"
     )
     output: Decimal = Field(
-        default=Decimal("0"), description="Price per `per` output tokens"
+        default=Decimal(0), description="Price per `per` output tokens"
     )
     currency: str = Field(default="USD", description="Currency code of the prices")
 
