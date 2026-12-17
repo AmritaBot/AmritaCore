@@ -9,28 +9,31 @@
 - `running_chat_object`: A dictionary mapping session IDs to lists of active `ChatObject` instances
 - `running_chat_object_id2map`: A dictionary mapping stream IDs to `ChatObjectMeta` metadata snapshots
 
+The session table is bounded by `max_sessions` (a constructor argument, default `1024`). Once it grows past that limit, the least recently active sessions that have no running turn are dropped, together with their finished-turn history.
+
 A global singleton instance `chat_manager` is available for convenience.
 
 ## Attributes
 
-| Attribute                    | Type                                 | Description                               |
-| ---------------------------- | ------------------------------------ | ----------------------------------------- |
-| `running_chat_object`        | `dict[str, list[ChatObject]]`          | Active chat objects grouped by session ID |
-| `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`          | Metadata snapshots keyed by stream ID     |
-| `_lock`                      | `aiologic.Lock`                      | Async lock for thread-safe operations     |
+| Attribute                    | Type                          | Description                               |
+| ---------------------------- | ----------------------------- | ----------------------------------------- |
+| `running_chat_object`        | `dict[str, list[ChatObject]]` | Active chat objects grouped by session ID |
+| `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`   | Metadata snapshots keyed by stream ID     |
+| `max_sessions`               | `int`                         | Sessions tracked at once (default `1024`) |
+| `_lock`                      | `aiologic.Lock`               | Async lock for thread-safe operations     |
 
 ## Methods
 
 ### `clean_obj(k: str, maxitems: int = 10) -> bool`
 
-Clean up running chat objects under the specified key, keeping only up to `maxitems` objects. Completed objects beyond the limit are removed; incomplete ones are preserved.
+Clean up the chat objects stored under the specified key. Unfinished turns are always kept; finished ones are trimmed to at most `maxitems`, preserving their order. The session key is removed once nothing is left under it.
 
 **Parameters:**
 
 - `k` (`str`): Session ID key
-- `maxitems` (`int`, optional): Maximum number of objects to keep. Defaults to `10`.
+- `maxitems` (`int`, optional): Number of finished objects to keep; must be non-negative. Defaults to `10`.
 
-**Returns:** `bool` — `True` if cleanup was performed, `False` otherwise
+**Returns:** `bool` — `True` if anything was removed, `False` otherwise
 
 ### `get_all_objs() -> list[ChatObjectMeta]`
 
@@ -60,7 +63,7 @@ Asynchronously clean up all running chat objects across all sessions, limiting e
 
 ### `async add_chat_object(chat_object: ChatObject) -> None`
 
-Register a new `ChatObject` instance with the manager. Creates a metadata snapshot and inserts the object at the beginning of the session's list.
+Register a new `ChatObject` instance with the manager. Creates a metadata snapshot and inserts the object at the beginning of the session's list. Beyond `max_sessions` (a constructor argument, default `1024`), the least recently active sessions that have no running object are dropped, together with their finished-turn history.
 
 **Parameters:**
 

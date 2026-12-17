@@ -9,29 +9,31 @@
 - `running_chat_object`：将会话 ID 映射到活跃 `ChatObject` 实例列表的字典
 - `running_chat_object_id2map`：将流 ID 映射到 `ChatObjectMeta` 元数据快照的字典
 
+会话表的上限由构造参数 `max_sessions` 控制（默认 `1024`）。超过该上限时，最久未活跃且没有运行中轮次的会话会被整个丢弃，其已完成轮次的记录也随之不可查。
+
 全局单例 `chat_manager` 可供方便使用。
 
 ## 属性
 
-| 属性                         | 类型                                 | 描述                         |
-| ---------------------------- | ------------------------------------ | ---------------------------- |
-| `running_chat_object`        | `dict[str, list[ChatObject]]`          | 按会话 ID 分组的活跃聊天对象 |
-| `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`          | 按流 ID 索引的元数据快照     |
-| `_lock`                      | `aiologic.Lock`                      | 线程安全的异步锁             |
+| 属性                         | 类型                          | 描述                            |
+| ---------------------------- | ----------------------------- | ------------------------------- |
+| `running_chat_object`        | `dict[str, list[ChatObject]]` | 按会话 ID 分组的活跃聊天对象    |
+| `running_chat_object_id2map` | `dict[str, ChatObjectMeta]`   | 按流 ID 索引的元数据快照        |
+| `max_sessions`               | `int`                         | 同时追踪的会话数（默认 `1024`） |
+| `_lock`                      | `aiologic.Lock`               | 线程安全的异步锁                |
 
 ## 方法
 
 ### `clean_obj(k: str, maxitems: int = 10) -> bool`
 
-清理指定键下的运行中聊天对象，最多保留 `maxitems` 个对象。超出上限的已完成对象会
-被移除，未完成的对象则保留。
+清理指定键下的聊天对象：未完成的轮次始终保留，已完成的轮次最多保留 `maxitems` 个，并保持原有顺序；清空后该会话键会被删除。
 
 **参数：**
 
 - `k` (`str`)：会话 ID 键
-- `maxitems` (`int`, 可选)：最多保留的对象数。默认 `10`
+- `maxitems` (`int`, 可选)：保留的已完成对象数量，不可为负数。默认 `10`
 
-**返回：** `bool` — 执行了清理则返回 `True`，否则返回 `False`
+**返回：** `bool` — 有对象被移除则返回 `True`，否则返回 `False`
 
 ### `get_all_objs() -> list[ChatObjectMeta]`
 
@@ -59,8 +61,7 @@
 
 ### `async add_chat_object(chat_object: ChatObject) -> None`
 
-向管理器注册新的 `ChatObject` 实例。创建元数据快照，并把对象插入该会话列表的开头
-。
+向管理器注册新的 `ChatObject` 实例。创建元数据快照，并把对象插入该会话列表的开头。超过 `max_sessions`（构造参数，默认 `1024`）时，最久未活跃且没有运行中对象的会话会被整个丢弃，其已完成轮次的记录也随之不可查。
 
 **参数：**
 

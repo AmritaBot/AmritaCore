@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from amrita_sense import StreamStateError
 
-from amrita_core.chatmanager import ChatObject, chat_manager
+from amrita_core.chatmanager import ChatManager, ChatObject, chat_manager
 from amrita_core.types import (
     MemoryModel,
     Message,
@@ -135,6 +135,7 @@ class TestChatManager:
     async def test_clean_chat_objects(self):
         """Test clean all chat objects"""
         session_id = "test-session-clean-all"
+        created = []
 
         for i in range(3):
             train = {"role": "system", "content": f"system message {i}"}
@@ -148,13 +149,14 @@ class TestChatManager:
                 session_id=session_id,
                 preset=default_preset,
             )
-            chat_obj.terminate()
             await chat_manager.add_chat_object(chat_obj)
+            created.append(chat_obj)
+        for chat_obj in created:
+            chat_obj.terminate()
 
         await chat_manager.clean_chat_objects(maxitems=2)
 
-        objs = chat_manager.get_objs(session_id)
-        assert len(objs) <= 2
+        assert chat_manager.get_objs(session_id) == [created[2], created[1]]
 
 
 class TestChatObjectAdvanced:
@@ -349,3 +351,67 @@ async def test_concurrent_chat_objects():
 
     for obj in chat_objects:
         obj.terminate()
+
+
+class TestSessionTableRetention:
+    """Finished turns stay tracked per session, but the session table is bounded."""
+
+    @staticmethod
+    def _object(session_id, *, done=False):
+        chat = ChatObject(
+            train={"role": "system", "content": "system message"},
+            user_input="test input",
+            session_id=session_id,
+            preset=ModelPreset(model="gpt-3.5-turbo", name="retention", api_key="k"),
+            chat_man=ChatManager(),
+        )
+        chat._is_done = done
+        return chat
+
+    def test_excess_finished_turns_go_and_order_is_kept(self):
+        manager = ChatManager()
+        a, b, c = (
+            self._object("s", done=True),
+            self._object("s"),
+            self._object("s", done=True),
+        )
+        manager.running_chat_object_id2map[c.stream_id] = c.get_snapshot()
+        manager.running_chat_object["s"] = [a, b, c]
+
+        manager.clean_obj("s", 1)
+
+        assert manager.running_chat_object["s"] == [a, b]
+        assert c.stream_id not in manager.running_chat_object_id2map
+
+    def test_emptied_session_key_is_removed(self):
+        manager = ChatManager()
+        done = self._object("s", done=True)
+        manager.running_chat_object_id2map[done.stream_id] = done.get_snapshot()
+        manager.running_chat_object["s"] = [done]
+
+        assert manager.clean_obj("s", 0) is True
+        assert "s" not in manager.running_chat_object
+        assert done.stream_id not in manager.running_chat_object_id2map
+
+    @pytest.mark.asyncio
+    async def test_least_recently_active_idle_session_is_dropped(self):
+        manager = ChatManager(max_sessions=2)
+        old, busy = self._object("old", done=True), self._object("busy")
+        await manager.add_chat_object(old)
+        await manager.add_chat_object(busy)
+        await manager.add_chat_object(self._object("old", done=True))
+
+        await manager.add_chat_object(self._object("new"))
+
+        assert list(manager.running_chat_object) == ["busy", "new"]
+        assert old.stream_id not in manager.running_chat_object_id2map
+
+    @pytest.mark.asyncio
+    async def test_over_limit_table_keeps_every_session_that_still_runs(self):
+        manager = ChatManager(max_sessions=1)
+        await manager.add_chat_object(self._object("a"))
+        await manager.add_chat_object(self._object("b"))
+        await manager.add_chat_object(self._object("idle", done=True))
+
+        # Over the limit: only the idle session goes, running ones stay.
+        assert set(manager.running_chat_object) == {"a", "b"}
