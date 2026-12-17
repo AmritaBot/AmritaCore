@@ -88,6 +88,9 @@ If the user input is in Chinese, reason in Chinese. If English, reason in Englis
 
 ## Output Rules
 - Write in plain natural language. No markdown, XML tags, or fixed structure.
+- This is a thinking step, not an action step: you cannot call tools here. If your
+  next step is a tool call, say it in plain words (e.g. "I will call get_weather
+  for Beijing"). Never write tool-call syntax, arguments blocks or markup.
 - Stop naturally once the thinking is complete. Do not append any markers.
 
 ## Available Tools
