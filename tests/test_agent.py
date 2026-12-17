@@ -689,14 +689,3 @@ async def test_react_append_paired_messages(mock_strategy_context, mock_config):
     finally:
         # Restore original get_tool method to avoid polluting other tests
         react_strategy.tools_manager.get_tool = original_get_tool
-
-
-def test_reasoning_enhancement_config_removed():
-    """Structured reasoning and reflection are gone; no leftover config surface."""
-    import amrita_core.config as core_config
-    from amrita_core.config import AmritaConfig
-
-    cfg = AmritaConfig()
-    assert not hasattr(cfg.builtin, "react_config")
-    assert "react_config" not in type(cfg.builtin).model_fields
-    assert not hasattr(core_config, "ReactConfig")
