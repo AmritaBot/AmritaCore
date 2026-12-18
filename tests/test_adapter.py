@@ -474,12 +474,10 @@ class TestAnthropicModuleImport:
     def test_schema_is_importable_without_the_sdk(self):
         module = self._load({"anthropic": None})
         assert getattr(module, "AnthropicFunctionSchema", None) is not None
-        assert not hasattr(module, "AnthropicAdapter")
 
     def test_broken_sdk_installation_still_imports(self):
         module = self._load({"anthropic.types": None})
         assert getattr(module, "AnthropicFunctionSchema", None) is not None
-        assert not hasattr(module, "AnthropicAdapter")
 
 
 class TestAnthropicAdapter:

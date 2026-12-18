@@ -5,7 +5,7 @@
 | Tool                               | Purpose                                                                                |
 | ---------------------------------- | -------------------------------------------------------------------------------------- |
 | `STOP_TOOL` (`agent_stop`)         | Ends the tool loop; the agent answers directly                                         |
-| `REASONING_TOOL` (`reasoning`)     | Explicit reasoning step (non-native-thinking mode)                                     |
+| `REASONING_TOOL` (`reasoning`)     | Natural-language reasoning (non-native-thinking mode)                                  |
 | `UPDATE_STEP_TOOL` (`update_step`) | Revise the task plan: `replan` / `mark_done` / `add_step` / `remove_step`              |
 | `PROCESS_MESSAGE`                  | Reports agent progress to the user (enabled by `function_config.agent_middle_message`) |
 
@@ -20,8 +20,7 @@ Stream metadata (`MessageWithMetadata.metadata`) uses `type` + `extra_type`:
 | ------------------------------------ | ------------------------------------------------------ | ------------------------------------------------------------ |
 | `function_call`                      | —                                                      | Tool start/finish (`is_done`)                                |
 | `reasoning_chunk`                    | `cot_chunk`                                            | Thinking-mode reasoning streaming                            |
-| `reasoning` / `structured_reasoning` | —                                                      | Reasoning summaries                                          |
-| `reflection`                         | —                                                      | Post-stop reflection results                                 |
+| `reasoning`                          | —                                                      | Reasoning summaries                                          |
 | `error`                              | `loop_reasoning`                                       | Loop-detection error notice                                  |
 | `step`                               | `decompose` / `intro` / `leave` / `stall` / `compress` | Step-loop lifecycle (see [Step Loop](advanced/step-loop.md)) |
 

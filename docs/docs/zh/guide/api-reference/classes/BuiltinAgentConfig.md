@@ -11,7 +11,6 @@
   - `"reasoning-optional"`——不要求推理但允许推理
   - `"chat"`——直接执行，无推理步骤
 - `loop_reasoning_trigger` (int)：默认 `5`，最小 `1`。容忍多少次重复的工具签名后才打断循环
-- `react_config` ([ReactConfig](ReactConfig.md))：默认 `ReactConfig()`。ReAct 推理增强配置
 
 ## 描述
 
@@ -22,7 +21,7 @@
 ## 示例
 
 ```python
-from amrita_core.config import AmritaConfig, BuiltinAgentConfig, ReactConfig
+from amrita_core.config import AmritaConfig, BuiltinAgentConfig
 
 config = AmritaConfig(
     builtin=BuiltinAgentConfig(
@@ -30,13 +29,11 @@ config = AmritaConfig(
         agent_thought_mode="reasoning",
         agent_tool_call_notice="notify",
         loop_reasoning_trigger=3,
-        react_config=ReactConfig(structured_reasoning=True),
     )
 )
 ```
 
 ## 相关
 
-- [ReactConfig](ReactConfig.md)——嵌套的推理增强配置
 - [AmritaConfig](AmritaConfig.md)——父对象
 - [ReActAgentStrategy](ReActAgentStrategy.md)——被本配置作用的策略

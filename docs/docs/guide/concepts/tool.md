@@ -104,8 +104,7 @@ flowchart LR
   `agent.tool_return` events. `PROCESS_MESSAGE` (`processing_message`) is _not_
   one of them: it is a regular `custom_run` tool, gated by
   `function_config.agent_middle_message`, so it does go through the events.
-  `REFLECTION_TOOL` is only ever used internally by the reflection pass. See
-  [Built-ins](../builtins.md).
+  See [Built-ins](../builtins.md).
 - **Stall guard**: if the same signature repeats `loop_reasoning_trigger`
   times, the call is cancelled _before_ execution and returns
   `"Cancelled: Reach the max limit of repeatly calling tool."`

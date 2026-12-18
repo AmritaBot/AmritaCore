@@ -113,7 +113,6 @@ agent = create_agent(
 | [FunctionConfig](classes/FunctionConfig.md)         | Functional behavior: context, tool call limit, argument validation, MCP client  |
 | [LLMConfig](classes/LLMConfig.md)                   | LLM behavior: token limits, retries, fallbacks, history compaction              |
 | [BuiltinAgentConfig](classes/BuiltinAgentConfig.md) | Built-in agent strategy: tool-calling mode, thought mode, stall detection       |
-| [ReactConfig](classes/ReactConfig.md)               | ReAct reasoning enhancements: structured reasoning, reflection, tool prediction |
 
 ## Chat Management
 

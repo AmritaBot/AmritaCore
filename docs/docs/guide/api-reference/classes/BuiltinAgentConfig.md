@@ -11,7 +11,6 @@ Configuration for the built-in ReAct strategy.
   - `"reasoning-optional"` — do not require reasoning but allow it
   - `"chat"` — execute directly, no reasoning step
 - `loop_reasoning_trigger` (int): Default `5`, minimum `1`. How many times a repeated tool signature is tolerated before the loop is broken
-- `react_config` ([ReactConfig](ReactConfig.md)): Default `ReactConfig()`. ReAct reasoning enhancement configuration
 
 ## Description
 
@@ -22,7 +21,7 @@ Tool-call progress and reasoning are always streamed as structured `function_cal
 ## Example
 
 ```python
-from amrita_core.config import AmritaConfig, BuiltinAgentConfig, ReactConfig
+from amrita_core.config import AmritaConfig, BuiltinAgentConfig
 
 config = AmritaConfig(
     builtin=BuiltinAgentConfig(
@@ -30,13 +29,11 @@ config = AmritaConfig(
         agent_thought_mode="reasoning",
         agent_tool_call_notice="notify",
         loop_reasoning_trigger=3,
-        react_config=ReactConfig(structured_reasoning=True),
     )
 )
 ```
 
 ## Related
 
-- [ReactConfig](ReactConfig.md) — the nested reasoning-enhancement config
 - [AmritaConfig](AmritaConfig.md) — the parent object
 - [ReActAgentStrategy](ReActAgentStrategy.md) — the strategy this configures
