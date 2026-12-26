@@ -356,8 +356,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
         # The native step loop always enters through intro_step - expose the plan-revision built-in exactly here (idempotent).
         self.ensure_step_tools()
         rs = self.init_run_state()
-        # On the graph path NEEDS_DECOMPOSITION and the STEP_BEGIN_* branches
-        # already ran; both helpers are no-ops when the state says so.
+        # Graph path already ran decomposition and STEP_BEGIN_*; helpers no-op here.
         from amrita_core.components import step_nodes
 
         await step_nodes.maybe_decompose(self)
@@ -599,8 +598,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
     ) -> bool:
         config = self.config
         msg_list: SendMessageWrap = self.ctx.message
-        # Legacy runs have no Step boundary node: drain here so an inbox offer or
-        # a legacy reverse-stream item lands before this round's request.
+        # Legacy runs lack a Step boundary node; drain inbox before this round's request.
         await self.drain_inbox()
         if not self.tools:
             return False

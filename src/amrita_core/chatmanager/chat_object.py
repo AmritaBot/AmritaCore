@@ -290,8 +290,7 @@ class ChatObject:
         _strategy = agent_strategy
         _bke_opt = backend_options or DatabackendOptions()
 
-        # Identity check on purpose: a manager may legitimately be falsy
-        # (e.g. ``__len__`` over an empty table) and must not be replaced.
+        # Identity check: a falsy manager (e.g. empty table) must not be replaced.
         self._chatman = chat_manager if chat_man is None else chat_man
         # Hook args
         hook_kwargs = hook_kwargs or {}
@@ -341,9 +340,7 @@ class ChatObject:
             if wkfl is not None
             else _workflow_rendered
         )
-        # Interaction inbox: one per turn, so a stop signal only reaches the
-        # turn it was armed on. Only the built-in step workflow declares a
-        # graceful suspend point; everything else is immediate-only.
+        # Per-turn inbox; only the built-in step workflow declares a graceful suspend point.
         self._di_interaction = InteractionState(
             inbox=InteractionInbox(
                 self.io_stream,
@@ -676,11 +673,9 @@ class ChatObject:
             finally:
                 self._is_running = False
                 self._is_done = True
-                # Reject later offers and release a parked stop waiter before
-                # the stream is closed.
+                # Reject later offers and release any parked stop waiter before closing the stream.
                 self._di_interaction.inbox.finish()
-                # Immediate stop skips on_post_process; release the legacy
-                # peer reader here so it cannot outlive the turn.
+                # Release the legacy peer reader here since immediate stop skips on_post_process.
                 strategy = getattr(self._di_loop, "strategy", None)
                 closer = getattr(strategy, "aclose_peer_input", None)
                 if callable(closer):

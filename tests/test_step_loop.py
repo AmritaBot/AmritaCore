@@ -1247,8 +1247,7 @@ class TestStepLifecycleEvents:
             matcher._dead_at = datetime_now()
 
 
-# Interaction inbox: offered messages and legacy reverse-stream items are drained
-# into the context as plain user messages (no marker).
+# Offered and legacy reverse-stream items drain into context as plain user messages.
 
 
 class TestInboxDrain:

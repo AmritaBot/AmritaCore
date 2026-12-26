@@ -53,8 +53,7 @@ __all__ = [
 # Escalate a graceful stop to immediate when no suspend point is reached.
 DEFAULT_GRACEFUL_TIMEOUT = 10.0
 
-# Compatibility backlog is bounded: it only carries legacy ``send_to_producer``
-# items between two drains, so a large queue means the producer stopped draining.
+# Bounded backlog for legacy send_to_producer items between drains.
 MAX_BACKLOG = 256
 
 
@@ -329,9 +328,7 @@ class InteractionInbox:
                 return self._immediate("user_requested", started)
 
         deadline = started + self._graceful_timeout
-        # Keep the lock strictly around state transitions; never hold it across
-        # the suspend wait so offer/revoke/peek and concurrent stop calls stay
-        # responsive.
+        # Hold the lock only for state transitions, never across suspend waits.
         async with self._lock:
             if self._finished:
                 return StopResult(
@@ -359,8 +356,7 @@ class InteractionInbox:
         tools_cancelled = False
         outcome = await self._await_park(waiter)
         if outcome == "conflict":
-            # Another waiter (the host's own suspend/resume) owns the stream;
-            # do not cancel the turn or resume the host's suspension.
+            # Stream owned by host suspend/resume; do not cancel or resume it.
             if self._stop_mode is StopMode.GRACEFUL:
                 self._stop_mode = None
             return StopResult(
@@ -372,8 +368,7 @@ class InteractionInbox:
         parked = outcome == "parked"
 
         if self._stop_mode is StopMode.IMMEDIATE:
-            # A concurrent immediate request won the race and already
-            # cancelled the waiter and the turn.
+            # Concurrent immediate stop already cancelled the waiter and turn.
             return StopResult(
                 accepted=True,
                 mode=StopMode.IMMEDIATE,
@@ -382,8 +377,7 @@ class InteractionInbox:
             )
 
         if not parked and not self._finished:
-            # A tool call in flight keeps the boundary unreachable. Cancel
-            # only this turn's calls so the round finishes on its own.
+            # Cancel only this turn's in-flight calls so the round can reach its boundary.
             cancelled = 0
             if self._cancel_in_flight is not None:
                 tools_cancelled = True
@@ -501,8 +495,7 @@ class InteractionInbox:
                 return "timeout"
             error = waiter.exception()
             if error is None:
-                # Set before resuming: the loop condition reads this as soon as
-                # the interpreter continues past the parked node.
+                # Set before resuming so the loop condition sees it immediately.
                 self._stop_requested = True
                 return "parked"
             if isinstance(error, StreamStateError):

@@ -433,8 +433,7 @@ async def task_cond(loop: AgentLoopState, ab: AbilityState) -> bool:
     """
     assert loop.strategy is not None
     if _interaction_stopped(loop):
-        # External stop: end the task loop so AGENT_POST_PROCESS and the
-        # wind-down completion still run.
+        # External stop: exit loop so AGENT_POST_PROCESS and wind-down still run.
         return False
     max_times: int = ab.config.function_config.agent_tool_call_limit
     if loop.called_count >= max_times:
@@ -506,11 +505,7 @@ async def simple_mode(loop: AgentLoopState) -> bool:
 # STEP_BODY - node-driven step-loop body (shared with workflows.py and chat_object.py): each task-loop iteration is ONE Step = ONE DAG node.
 NODE_INTRO, NODE_LEAVE = STEP_SLOT("node")
 
-# BREAK_LOOP cannot sit inside a NATIVE_IF branch (DFS scanner configures loop-control nodes pre-expansion); plan completion lives in task_cond.
-#
-# Step boundary as control flow: decompose, pick the Step, open it, publish the
-# plan — each behind its own predicate, so the strategy's intro_step only
-# emits the event. The branches are mutually exclusive by construction.
+# BREAK_LOOP cannot sit inside NATIVE_IF; plan completion lives in task_cond, and mutually exclusive step-boundary branches run before intro_step.
 STEP_BODY = (
     STEP_PREPARE
     >> NATIVE_IF(INBOX_PENDING, STEP_INBOX_DRAIN)
@@ -520,8 +515,7 @@ STEP_BODY = (
     >> NATIVE_IF(PLAN_EXHAUSTED, STEP_BEGIN_BOUNDARY)
     >> NATIVE_IF(SHOULD_INJECT_PLAN_STATUS, STEP_PLAN_STATUS)
     >> NODE_INTRO
-    # Between tool rounds: drain before the next request so an interjection is
-    # visible without waiting for the Step to end.
+    # Drain interjections between tool rounds before the next request.
     >> NATIVE_WHILE(iter_cond).ACTION(NodeCompose(STEP_INBOX_DRAIN, STEP_EXEC))
     >> NODE_LEAVE
 )

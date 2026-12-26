@@ -434,8 +434,7 @@ class TestStepBoundaryPark:
         result = await asyncio.wait_for(stop, 3)
         await asyncio.wait_for(run, 3)
 
-        # Parked before the condition ran, then the stop flag ended the loop
-        # without starting another round.
+        # Parked before the condition ran; stop flag ended the loop without another round.
         assert result.parked is True
         assert rounds == []
 
@@ -486,8 +485,7 @@ class TestLegacyPeerReader:
         await stream.send_to_producer("first")
         await strategy.drain_inbox()
 
-        # The second push used to raise BrokenResourceError because cancelling
-        # the generator's __anext__ closed the peer stream permanently.
+        # Regression: cancelling __anext__ used to close the stream and break the second push.
         await stream.send_to_producer("second")
         await asyncio.sleep(0.01)
         await strategy.drain_inbox()

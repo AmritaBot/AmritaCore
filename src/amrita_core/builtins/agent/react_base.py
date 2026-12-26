@@ -330,15 +330,11 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
         self._step_tools_injected = False
         # Last plan snapshot injected into the context (change detection).
         self.last_plan_snapshot: str | None = None
-        # Legacy reverse-stream input (compatibility): a reader task forwards
-        # items into the inbox backlog; cancelled once when the run finishes.
-        # It must not be polled with ``asyncio.wait_for``: cancelling the
-        # generator's ``__anext__`` closes the peer stream for good.
+        # Legacy reverse-stream reader (must not use wait_for; cancelling __anext__ closes the stream).
         self._peer_input_gen: AsyncGenerator[Any, None] | None = None
         self._peer_reader: asyncio.Task[None] | None = None
         self._peer_input_closed: bool = False
-        # Tools currently running in this turn. A graceful stop cancels them so
-        # the round can finish and the interpreter reaches its suspend point.
+        # In-flight tool tasks cancelled by a graceful stop so the round can reach its suspend point.
         self._in_flight_tasks: set[asyncio.Task[Any]] = set()
         self._tool_cancel_reason: str | None = None
         chat = getattr(self, "chat_object", None)
@@ -434,8 +430,7 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
             return
         await self._ensure_peer_reader(inbox)
         if self._peer_reader is not None:
-            # Compatibility window: let items already buffered on the reverse
-            # stream reach the backlog before it is drained.
+            # Let buffered legacy reverse-stream items reach the backlog before draining.
             await asyncio.sleep(0.001)
         for item in inbox.take_all():
             raw = item.content
@@ -471,8 +466,7 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
             try:
                 self._peer_input_gen = stream.get_producer_input_generator()
             except StreamStateError:
-                # Reverse stream already consumed (another consumer, ...): the
-                # inbox path stays fully usable.
+                # Reverse stream already consumed; inbox path remains usable.
                 self._peer_input_closed = True
                 return
         self._peer_reader = asyncio.create_task(
@@ -1206,8 +1200,7 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
                     in_flight[task] = index
                     self._in_flight_tasks.add(task)
                 if self._tool_cancel_reason is not None and pending:
-                    # Calls that never started cannot run: close their pairing
-                    # with a notice so the round still records every tool call.
+                    # Unstarted calls cannot run; close their pairing with a notice.
                     for index in pending:
                         results[index] = (
                             tool_calls[index],
