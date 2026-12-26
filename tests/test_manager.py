@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from amrita_core.tools.manager import (
+    CompositeToolsManager,
     MultiToolsManager,
     ToolsManager,
     _parse_google_docstring,
@@ -275,3 +276,94 @@ async def test_simple_tool_decorator():
         assert result == "8"  # Note: simple_tool converts result to string
 
     manager.remove_tool("add_number")
+
+
+def _make_tool_data(
+    name: str,
+    *,
+    description: str = "desc",
+    concurrency_safe: bool = True,
+) -> ToolData:
+    async def _noop(_params: dict[str, Any]) -> str:
+        return name
+
+    return ToolData(
+        func=_noop,
+        data=ToolFunctionSchema(
+            function=FunctionDefinitionSchema(
+                name=name,
+                description=description,
+                parameters=FunctionParametersSchema(type="object", properties={}),
+            ),
+            type="function",
+            strict=False,
+        ),
+        concurrency_safe=concurrency_safe,
+    )
+
+
+class TestCompositeToolsManager:
+    def test_layered_lookup_and_precedence(self):
+        base = MultiToolsManager()
+        overlay = MultiToolsManager()
+        base_shared = _make_tool_data(
+            "shared", description="base", concurrency_safe=True
+        )
+        overlay_shared = _make_tool_data(
+            "shared", description="overlay", concurrency_safe=False
+        )
+        base_only = _make_tool_data("base_only", description="only in base")
+        overlay_only = _make_tool_data("overlay_only", description="only in overlay")
+
+        base.register_tool(base_shared)
+        base.register_tool(base_only)
+        overlay.register_tool(overlay_shared)
+        overlay.register_tool(overlay_only)
+
+        composite = CompositeToolsManager(base, overlay)
+        assert composite.managers == (base, overlay)
+        assert composite.has_tool("base_only")
+        assert composite.has_tool("overlay_only")
+        assert composite.has_tool("shared")
+        assert not composite.has_tool("missing")
+
+        # Later manager takes precedence on collisions.
+        assert composite.get_tool("shared") is overlay_shared
+        assert composite.get_tool("base_only") is base_only
+        assert composite.get_tool("missing", "fallback") == "fallback"
+
+        merged = composite.get_tools()
+        assert set(merged.keys()) == {"base_only", "overlay_only", "shared"}
+        assert merged["shared"] is overlay_shared
+        assert composite.tools_meta()["shared"].function.description == "overlay"
+        assert "shared" in composite.tools_meta_dict()
+
+        # Concurrency safety follows the winning layer.
+        assert composite.is_concurrency_safe("shared", {}) is False
+        assert composite.is_concurrency_safe("base_only", {}) is True
+        assert composite.is_concurrency_safe("missing", {}) is False
+
+    def test_local_disable_does_not_mutate_underlying(self):
+        base = MultiToolsManager()
+        base.register_tool(_make_tool_data("tool_a", concurrency_safe=True))
+        composite = CompositeToolsManager(base)
+
+        composite.disable_tool("tool_a")
+        assert not composite.has_tool("tool_a")
+        assert composite.get_tool("tool_a") is None
+        assert "tool_a" not in composite.get_tools()
+        assert composite.is_concurrency_safe("tool_a", {}) is False
+        assert base.has_tool("tool_a")
+
+        composite.enable_tool("tool_a")
+        assert composite.has_tool("tool_a")
+
+        with pytest.raises(ValueError, match="does not exist or has been disabled"):
+            composite.disable_tool("nonexistent")
+
+    def test_read_only_mutations_raise(self):
+        composite = CompositeToolsManager(MultiToolsManager())
+        with pytest.raises(TypeError, match="read-only"):
+            composite.register_tool(_make_tool_data("x"))
+        with pytest.raises(TypeError, match="read-only"):
+            composite.remove_tool("x")

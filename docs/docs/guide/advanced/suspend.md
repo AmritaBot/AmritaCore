@@ -33,20 +33,50 @@ async def interactive(chat):
 
 The stream has **two independent channels**:
 
-| Direction   | Producer API                        | Consumer API                                    |
-| ----------- | ----------------------------------- | ----------------------------------------------- |
-| Agent -> You | `yield_response()`, `push_object()` | `get_response_generator()`                      |
-| You -> Agent | `get_producer_input_generator()`    | `send_to_producer()`, `send_done_to_producer()` |
+| Direction    | Producer API                        | Consumer API                            |
+| ------------ | ----------------------------------- | --------------------------------------- |
+| Agent -> You | `yield_response()`, `push_object()` | `get_response_generator()`              |
+| You -> Agent | `chat.interaction`                  | `offer()`, `revoke()`, `request_stop()` |
 
-### Peer -> Agent Injection at Step Boundaries
+The legacy reverse channel (`get_producer_input_generator()` /
+`send_to_producer()`) is still readable by the built-in ReAct strategy, but the
+interaction inbox is the supported path.
 
-Messages pushed with `send_to_producer()` are drained by the strategy at the
-next Step boundary (`intro_step`) and appended to the conversation context as
-`[peer message]` user messages:
+### Interaction Inbox
 
-- pushed **before** a Step starts -> consumed at that boundary
-- pushed **while** the agent works -> queued until the next boundary
-- pushed **after** the run -> dropped (channel closed)
+Each running `ChatObject` owns one inbox. Offered messages are inserted into
+the conversation context as **plain `user` messages** — no prefix or marker —
+with provenance in `Message.interaction_metadata` (excluded from provider payloads and
+persisted memory):
+
+```python
+result = await chat.interaction.offer("look at the second page too")
+await chat.interaction.revoke(result.handle.id)  # only while pending
+```
+
+- offered **before `begin()`** -> visible at the first Step boundary
+- offered **while the agent works** -> visible between tool rounds (step
+  workflow) or before the next round (legacy ReAct)
+- offered **after the run** -> rejected (`accepted=False`,
+  `reason="no_active_run"`)
+
+### Stopping a Turn
+
+```python
+await chat.interaction.request_stop("graceful")
+await chat.interaction.request_stop("immediate")
+```
+
+`graceful` arms `wait_to_suspend` on the workflow's declared point (the step
+loop uses `SuspendEnum.STEP_BOUNDARY`, the iteration condition). The
+interpreter parks **before** the condition is evaluated; on resume the stop
+flag makes it return `False`, so the run ends after wind-down and still commits
+its context. `immediate` cancels the turn task and does not commit.
+
+Graceful is unavailable when the workflow declares no point; it then escalates
+to `immediate`. If another waiter already owns the stream (your own
+suspend/resume), the request returns `reason="already_suspending"` instead of
+cancelling the turn.
 
 This enables human-in-the-loop feedback, external context injection, and
 streaming inputs. See [Streaming](../tutorials/streaming.md) for the practical
@@ -65,4 +95,4 @@ usage.
 ## Next
 
 [The Step Loop](step-loop.md) — the built-in step-driven ReAct loop (opt-in:
-pass `workflow=_step_workflow_rendered`).
+pass `workflow=step_workflow_rendered`).

@@ -479,3 +479,7 @@ Register an adapter class.
 
 - `ValueError` - If an adapter with the same protocol is already registered and `__override__` is `False`.
 - `TypeError` - If protocol is not a string or tuple of strings.
+
+#### clear()
+
+Clear all registered adapter classes.

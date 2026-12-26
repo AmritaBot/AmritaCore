@@ -28,12 +28,14 @@ config.cookie.enable_cookie = True
 
 ## 提示注入考量
 
-工具结果与 peer 消息以文本进入模型上下文。把它们当作不可信输入：
+工具结果与交互消息以文本进入模型上下文。把它们当作不可信输入：
 
 - **内置策略**把工具结果存为配对的 `ToolResult` 消息，而不是以纯文本内联，
   从而让不可信输出不进入承载指令的文本流。
-- **Peer 消息**（`send_to_producer`）以 `[peer message]` 标记追加——设计
-  system prompt 时把该标记当作数据而非指令。
+- **交互消息**（`chat.interaction.offer`）以普通 `user` 消息插入——刻意没有
+  可供过滤的标记。来源信息在 `Message.interaction_metadata` 中，且不会进入 provider
+  payload；因此 system prompt 无法区分插话与原始用户消息，涉及安全时应在
+  offer **之前**校验来源。
 - **自定义工具**：结果来自外部源时，返回前先校验工具输出。
 
 ## 上下文中的敏感数据

@@ -34,15 +34,17 @@ config.cookie.enable_cookie = True
 
 ## Prompt Injection Considerations
 
-Tool results and peer messages enter the model context as text. Treat them as
-untrusted:
+Tool results and interaction messages enter the model context as text. Treat
+them as untrusted:
 
 - **Built-in strategies** store tool results in paired `ToolResult` messages
   rather than inlining them as plain text, keeping untrusted output out of the
   instruction-carrying text stream.
-- **Peer messages** (`send_to_producer`) are appended with the `[peer message]`
-  marker — design your system prompt to treat that marker as data, not
-  instructions.
+- **Interaction messages** (`chat.interaction.offer`) are inserted as plain
+  `user` messages — there is deliberately no marker to filter on. Provenance
+  lives in `Message.interaction_metadata`, which never reaches the provider payload; a
+  system prompt therefore cannot distinguish an interjection from the original
+  user turn, so validate the source **before** offering when it matters.
 - **Custom tools**: validate tool outputs before returning them if they come
   from external sources.
 

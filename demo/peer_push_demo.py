@@ -1,9 +1,17 @@
-"""Peer push demo: reverse-stream messages land in the agent context.
+"""Interaction demo: offer a message mid-turn and stop gracefully.
 
-Pushes a peer message *before* the agent starts; the first Step boundary
-(``intro_step``) drains it and the model must see it.  Also pushes a
-second message while the agent is running — it is picked up at the next
-Step boundary (or dropped when the run finishes).
+Demonstrates the session-level interaction API:
+
+- ``chat.interaction.offer()`` parks one message; it is inserted into the
+  context as a plain ``user`` message at the next drain point (no marker).
+- ``chat.interaction.revoke()`` withdraws a pending message.
+- ``chat.interaction.request_stop("graceful")`` parks the interpreter on the
+  step-boundary suspend point and then ends the turn after wind-down, so the
+  context is still committed. ``"immediate"`` cancels the turn instead.
+
+The message offered before ``begin()`` is visible to the first Step. The one
+offered while the agent works becomes visible between tool rounds (step
+workflow) or before the next round (legacy workflow).
 
 Talks to any OpenAI-compatible endpoint: ``API_BASE_URL``/``API_MODEL``
 select the provider (DeepSeek is just the default example), while the
@@ -31,7 +39,7 @@ def build_config():
 
 async def run() -> None:
     from amrita_core import create_agent, minimal_init
-    from amrita_core.chatmanager import _step_workflow_rendered
+    from amrita_core.chatmanager import step_workflow_rendered
 
     await minimal_init(build_config())
     agent = create_agent(
@@ -43,39 +51,52 @@ async def run() -> None:
     )
     chat = agent.get_chatobject(
         "Search the web for what AmritaCore is, then compute 17*3.",
-        workflow=_step_workflow_rendered,
-    )
-    stream = chat.io_stream
-
-    # Push BEFORE the run starts: drained at the first Step boundary.
-    await stream.send_to_producer(
-        "IMPORTANT: end your final answer with the exact line: [peer-acked]"
+        workflow=step_workflow_rendered,
     )
 
-    async def push_mid_run() -> None:
-        # Push while the agent is working; lands at the next Step boundary (or is dropped if the run finishes first).
+    # Offer BEFORE the run starts: drained at the first Step boundary.
+    await chat.interaction.offer(
+        "IMPORTANT: end your final answer with the exact line: [inbox-acked]",
+        metadata={"channel": "demo"},
+    )
+
+    async def offer_mid_run() -> None:
+        # Drained between tool rounds; a newer offer replaces the pending one.
         await asyncio.sleep(2.0)
-        try:
-            await stream.send_to_producer("mid-run peer note (may be dropped)")
-        except Exception as e:
-            print(f"[peer push failed: {type(e).__name__}: {e}]")
+        result = await chat.interaction.offer(
+            "mid-run note: keep the answer short", metadata={"channel": "demo"}
+        )
+        print(f"\n[mid-run offer accepted={result.accepted}]", flush=True)
 
-    push_task = asyncio.create_task(push_mid_run())
+    async def stop_mid_run() -> None:
+        # Graceful: ends after the next Step boundary, keeping the committed context.
+        await asyncio.sleep(8.0)
+        if not chat.is_done():
+            stop = await chat.interaction.request_stop("graceful")
+            print(f"\n[graceful stop: {stop.to_public()}]", flush=True)
+
+    tasks = [
+        asyncio.create_task(offer_mid_run()),
+        asyncio.create_task(stop_mid_run()),
+    ]
     print("--- stream ---")
-    async with chat.begin():
-        async for msg in chat.io_stream.get_response_generator():
-            if isinstance(msg, str):
-                print(msg, end="", flush=True)
-            else:
-                content = getattr(msg, "content", None)
-                if content:
-                    print(
-                        f"\n[meta:{getattr(msg, 'metadata', None)}] {content}",
-                        flush=True,
-                    )
-    await push_task
+    try:
+        async with chat.begin():
+            async for msg in chat.io_stream.get_response_generator():
+                if isinstance(msg, str):
+                    print(msg, end="", flush=True)
+                else:
+                    content = getattr(msg, "content", None)
+                    if content:
+                        print(
+                            f"\n[meta:{getattr(msg, 'metadata', None)}] {content}",
+                            flush=True,
+                        )
+    finally:
+        await asyncio.gather(*tasks, return_exceptions=True)
+
     print("\n--- done ---")
-    rs = chat._di_loop.run_state
+    rs = chat.run_state
     if rs is not None:
         print(
             f"steps={rs.step_index} phase={rs.current_phase} simple_mode={rs.simple_mode}"

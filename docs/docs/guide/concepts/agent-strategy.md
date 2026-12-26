@@ -64,7 +64,7 @@ intro_step -> [NATIVE_WHILE: single_execute -> after_iteration] -> leave_step
 > only runs when the **step-loop workflow** is active. `ChatObject` defaults
 > to `_workflow_rendered`, whose agent branch is the **legacy single-call
 > loop** (`AGENT_BLOCK`) — one `single_execute` per round, no DAG
-> decomposition; pass `workflow=_step_workflow_rendered` (or
+> decomposition; pass `workflow=step_workflow_rendered` (or
 > `SIMPLE_STEP_REACT`) to enable the loop above. See
 > [ChatObject](chat-object.md) and
 > [Advanced -> Step Loop](../advanced/step-loop.md).

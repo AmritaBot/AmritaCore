@@ -106,6 +106,12 @@ what `ReActAgentStrategy.intro_step` / `leave_step` hook into (see
 - **Description**: Leaving a Step boundary
 - **Usage**: Where the completed Step is summarized and between-Step compression is evaluated
 
+### `STEP_BOUNDARY`
+
+- **Value**: `"ChatObject::step_boundary"`
+- **Description**: The iteration-condition node of the step loop (`iter_cond`)
+- **Usage**: The **graceful-stop park point**. A consumer arms `wait_to_suspend` on this tag; the interpreter blocks before the condition is evaluated. On resume the stop flag makes the condition return `False`, so the run ends after wind-down instead of starting another tool round. `ChatObject` declares it in the step workflow's `InteractionSpec`
+
 ## Usage Example
 
 ```python

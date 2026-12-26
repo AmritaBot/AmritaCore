@@ -71,11 +71,11 @@ async def main() -> None:
 **显式传入 step 循环工作流**：
 
 ```python
-from amrita_core.chatmanager import _step_workflow_rendered
+from amrita_core.chatmanager import step_workflow_rendered
 
     chat = agent.get_chatobject(
         "What is the capital of France?",
-        workflow=_step_workflow_rendered,
+        workflow=step_workflow_rendered,
     )
     async with chat.begin():
         async for msg in chat.io_stream.get_response_generator():
@@ -98,14 +98,14 @@ from amrita_core.chatmanager import _step_workflow_rendered
 
 > **为什么要显式传入？** 默认使用简单工作流，是为了让裸调用
 > `get_chatobject()` 在普通对话场景下"开箱即用"。Step 循环用简单换取
-> 计划驱动的自主性——需要时传 `workflow=_step_workflow_rendered` 即可。
+> 计划驱动的自主性——需要时传 `workflow=step_workflow_rendered` 即可。
 
 ## 刚才发生了什么
 
 - `minimal_init()` + `create_agent()` -> 可以对话
 - `ChatObject` = 一次对话：工作流 + 流 + 会话
 - 默认工作流 = 简单对话（一次调用、一个回答）
-- Step 循环需要显式传 `workflow=_step_workflow_rendered`
+- Step 循环需要显式传 `workflow=step_workflow_rendered`
 
 ## 下一步
 

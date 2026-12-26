@@ -12,6 +12,10 @@ ChatObject 类是与 AI 对话的主要接口。它通过 `io_stream` 属性使�
 ### 状态与后端
 
 - `slot` ([BackendSlots](BackendSlots.md))：提供记忆和能力后端的后端槽位（委托到 `_di_ability.slot`）
+- `ability` ([AbilityContext](AbilityContext.md) | None)：本轮运行时能力上下文（工具、预设、MCP 客户端，委托到 `_di_ability.ability`）
+- `run_state` ([AgentRunState](AgentRunState.md) | None)：Agent 循环当前的步级运行状态，未初始化时为 `None`（委托到 `_di_loop.run_state`）
+- `usage` ([SessionUsageProxy](SessionUsageProxy.md) | None)：会话级用量统计代理，未挂载时为 `None`（委托到 `_di_resp.usage`）
+- `response` (UniResponse | None)：本轮记录的最终或最新模型响应（委托到 `_di_resp.response`，可设置）
 
 ### 时间
 
@@ -39,11 +43,15 @@ ChatObject 类是与 AI 对话的主要接口。它通过 `io_stream` 属性使�
 
 - `io_stream` (SuspendObjectStream[RESPONSE_TYPE])：响应的流式接口
 
+### 交互
+
+- `interaction` ([InteractionInbox](InteractionInbox.md))：本轮交互收件箱。`await chat.interaction.offer(...)` 投递轮内消息（以普通 `user` 消息插入，来源信息在 `Message.interaction_metadata` 中），`revoke()` 在 pending 时撤回，`request_stop("graceful" | "immediate")` 结束本轮。收件箱只属于本轮，停止信号不会影响其他正在进行的会话。
+
 > **v0.12.0 变更**：以下字段已不再是 ChatObject 的直接属性，改由 DI 上下文对象管理：
 >
 > - `user_message` — 已移除；改用 `Message(role="user", content=chat_obj.user_input)`
 > - `context_wrap` — 移至 `_di_working.context_wrap`（内部）
-> - `response` — 移至 `_di_resp.response`（内部）
+> - `response` — 由 `_di_resp.response` 承载（v1.8.0 起重新以公开属性暴露）
 > - `extra_usage` — 移至 `_di_resp.extra_usage`（内部）
 > - `_bke_opt` — 移至 `_di_opt`（内部）
 
@@ -69,6 +77,7 @@ ChatObject 类是与 AI 对话的主要接口。它通过 `io_stream` 属性使�
 - `archived_nodes` (SubprogramStorage | None，可选)：追加到工作流流水线末尾的额外节点子程序。用于在标准流水线完成后扩展自定义步骤。为 `None` 时默认使用 `amrita_sense.instructions` 的 `ARCHIVED_NODES`（默认：None）
 - `backend_options` ([DatabackendOptions](DatabackendOptions.md) | None，可选)：控制后端拉取与提交行为的选项。可分别跳过记忆拉取、工具拉取、MCP 拉取、预设拉取、能力额外设置、记忆提交与计费提交（默认：None）
 - `workflow` (NodeComposeRendered | None，可选)：用于替代默认流水线的预渲染工作流。提供后 ChatObject 使用此外部工作流图，而非构建内置流水线。**不能与 `archived_nodes` 同时使用**——同时提供会抛出 `ValueError`。可用的预组合工作流位于 `amrita_core.builtins.workflows`（如 `SIMPLE_REACT`、`REACT_ONLY`、`SIMPLE_CHAT`）。（默认：None）
+- `interaction_spec` ([InteractionSpec](InteractionInbox.md) | None，可选)：工作流为 graceful 停止声明的挂起点。默认使用内置 step 工作流的 `SuspendEnum.STEP_BOUNDARY`；其他工作流若未传入自己的 spec，则只能 immediate。
 
 ## 核心方法
 

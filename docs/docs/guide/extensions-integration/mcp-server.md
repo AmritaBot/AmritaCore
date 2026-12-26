@@ -3,9 +3,30 @@
 AmritaCore embeds a **Model Context Protocol client** (`MCPClient` /
 `MultiClientManager`) so any MCP server becomes a tool source.
 
-## Server Script Formats
+## Server Configuration Formats
 
-A server script is `str | Path`. Remote servers use the **extra+transport**
+A server target (`MCPServerInput`) can be a structured [`MCPServerSpec`](../api-reference/classes/MCPServerSpec.md),
+a `fastmcp` `ClientTransport`, or a legacy `str | Path` script.
+
+Prefer `MCPServerSpec` in new code so credentials and headers stay out of URLs
+and logs:
+
+```python
+from pydantic import SecretStr
+from amrita_core import MCPServerSpec
+
+spec = MCPServerSpec(
+    name="docs-mcp",
+    transport="streamable",
+    url="https://mcp.example.com/mcp",
+    auth=SecretStr("tok_secret"),
+    headers={"X-Tenant": "acme"},
+    connection_ttl=120,
+    timeout=30.0,
+)
+```
+
+Legacy string scripts remain supported. Remote servers use the **extra+transport**
 syntax `EXTRA+PROTOCOL://[user:pwd@]host[:port]/path`, where `EXTRA` selects
 the transport and `PROTOCOL` is `http` or `https`:
 
@@ -21,54 +42,68 @@ the transport and `PROTOCOL` is `http` or `https`:
 Examples:
 
 ```python
-("path/to/filesystem-server.py",)  # stdio (file path)
-('stdio://["uvx","mcp-server-git"]',)  # stdio (command)
-("streamable+http://mcp.example.com/mcp",)  # Streamable HTTP
-("sse+http://mcp.example.com/sse",)  # HTTP + SSE (legacy)
-("sse://mcp.example.com/sse",)  # shorthand for sse+http
-("sse+https://user:pwd@mcp.example.com/sse",)  # SSE with Basic Auth
+"path/to/filesystem-server.py"  # stdio (file path)
+
+'stdio://["uvx","mcp-server-git"]'  # stdio (command)
+"streamable+http://mcp.example.com/mcp"  # Streamable HTTP
+"sse+http://mcp.example.com/sse"  # HTTP + SSE (legacy)
+"sse://mcp.example.com/sse"  # shorthand for sse+http
+"sse+https://user:pwd@mcp.example.com/sse"  # SSE with Basic Auth
 ```
 
 > **Note:** the transport keyword is `streamable`, not `stream`. A URL like
 > `stream+http://...` is not a recognized extra and is passed through to
 > fastmcp, which cannot parse it — use `streamable+http(s)://` instead.
 
-## Standard Usage: Configure, Then Load
+## Standard Usage: `MCPServerSpec` & `MultiClientManager`
 
-The standard way is **configuration-driven**: list your servers in
-`FunctionConfig` and let `minimal_init()` / `load_amrita()` start them.
+MCP clients are managed explicitly rather than auto-started from
+`FunctionConfig`. Each `MultiClientManager` owns an isolated
+`MultiToolsManager` by default and supports `async with` for clean shutdown.
+Combine session MCP tools with global tools via
+[`CompositeToolsManager`](../api-reference/classes/CompositeToolsManager.md):
 
 ```python
-from amrita_core import minimal_init
-from amrita_core.config import AmritaConfig, FunctionConfig
-
-config = AmritaConfig(
-    function_config=FunctionConfig(
-        agent_mcp_client_enable=True,
-        agent_mcp_server_scripts=[
-            "path/to/filesystem-server.py",  # stdio
-            "streamable+http://mcp.example.com/mcp",  # Streamable HTTP
-        ],
-    )
+from pydantic import SecretStr
+from amrita_core import (
+    CompositeToolsManager,
+    MCPServerSpec,
+    MultiClientManager,
+    ToolsManager,
 )
-await minimal_init(config)  # loads and initializes all MCP clients
+
+async with MultiClientManager() as session_mcp:
+    await session_mcp.register(
+        MCPServerSpec(
+            name="docs",
+            transport="streamable",
+            url="https://mcp.example.com/mcp",
+            auth=SecretStr("tok_secret"),
+        )
+    )
+    # Layer session-scoped MCP tools on top of global tools (read-only view).
+    combined_tools = CompositeToolsManager(ToolsManager(), session_mcp.tools_manager)
 ```
 
-After this, every MCP tool is registered in the global tools manager like a
-regular tool — the agent can call them by name.
+Attach `session_mcp` and `combined_tools` to a session through its
+`AbilityContext` (see [Data Backend](../concepts/data-backend.md)).
 
-## Advanced Usage: `ClientManager` Directly
+## Global Singleton: `ClientManager`
 
-`ClientManager` is a **singleton** — the same instance is used by
-`load_amrita()`. Drive it yourself for runtime control:
+`ClientManager` is a **singleton** subclass of `MultiClientManager` that binds
+to the global `ToolsManager()`:
 
 ```python
-from amrita_core.tools.mcp import ClientManager
+from amrita_core import ClientManager, MCPServerSpec
 
-manager = ClientManager()  # singleton
+manager = ClientManager()  # singleton bound to global ToolsManager
 
-# One-shot: register + connect immediately.
-await manager.initialize_this("path/to/server.py")
+# Register and connect immediately.
+await manager.register(
+    MCPServerSpec(
+        name="local", transport="stdio", command="python", args=["path/to/server.py"]
+    )
+)
 
 # Or in bulk (fails per-server without raising for the rest).
 await manager.initialize_scripts_all(
@@ -78,16 +113,15 @@ await manager.initialize_scripts_all(
     ]
 )
 
-# Deferred: register first, connect later (e.g. after binding to a session).
+# Deferred: register first, connect later.
 manager.register_only(server_script="path/to/server-b.py")
 await manager.initialize_all()
 ```
 
-`ClientManager` extends `MultiClientManager`, which maps tool names to their
-client, remaps duplicate tool names, and exposes `unregister_client(script)` /
-`reinitialize_all()` / `update_tools(client)`. For **per-session isolation**,
-create your own `MultiClientManager` instances and attach them to sessions via
-the ability context (see [Data Backend](../concepts/data-backend.md)).
+`MultiClientManager` maps tool names to their client, remaps duplicate tool
+names, and exposes `get_client_by_name(name)`,
+`unregister_client(script, close=True)`, `reinitialize_all()`,
+`update_tools(client)`, and `aclose()`.
 
 ## Direct `MCPClient` Usage
 
@@ -95,17 +129,21 @@ For a single server, use `MCPClient` directly — useful in tests or one-off
 integrations:
 
 ```python
-from amrita_core.tools.mcp import MCPClient, MultiClientManager
+from amrita_core import MCPClient, MultiClientManager
 
 client = MCPClient(
-    "path/to/server.py", connection_ttl=120
-)  # TTL before idle close; -1 disables
+    "path/to/server.py",
+    connection_ttl=120,  # TTL before idle close; -1 disables
+    name="fs",
+    timeout=30.0,
+)
 
 # Bind to a manager (registers + loads tools).
 await client.bound_to(MultiClientManager())
 
 # Or call a tool directly without going through the agent.
 result = await client.simple_call("list_files", {"path": "/tmp"})
+await client.aclose()
 ```
 
 `connection_ttl` controls idle-close: after `ttl` seconds of no use the
@@ -123,13 +161,13 @@ last active call exits, then released by the TTL task.
 An MCP tool can return media, not just text. `simple_call` converts the server's
 content blocks into the framework's types:
 
-| MCP block           | Becomes                                           |
-| ------------------- | ------------------------------------------------- |
-| `text`              | `TextContent`                                     |
-| `image`             | `ImageContent` with an inline `data:` URI         |
-| `audio`             | `FileContent` (`audio.<ext>` from the MIME type)  |
-| embedded `resource` | `TextContent` (text) or `FileContent` (blob)      |
-| `resource_link`     | `TextContent` describing the link                 |
+| MCP block           | Becomes                                          |
+| ------------------- | ------------------------------------------------ |
+| `text`              | `TextContent`                                    |
+| `image`             | `ImageContent` with an inline `data:` URI        |
+| `audio`             | `FileContent` (`audio.<ext>` from the MIME type) |
+| embedded `resource` | `TextContent` (text) or `FileContent` (blob)     |
+| `resource_link`     | `TextContent` describing the link                |
 
 A text-only result is still a plain `str`, so existing servers are unaffected.
 When media is present the result is a `list[Content]`, which then goes through

@@ -198,7 +198,7 @@ def strategy():
     chat_obj.io_stream = MagicMock()
     chat_obj.io_stream.yield_response = AsyncMock()
     chat_obj.io_stream.set_queue_done = AsyncMock()
-    chat_obj._di_resp.usage = None
+    chat_obj.usage = None
 
     train_msg = Message(role="system", content="Test system message")
     user_msg = Message(role="user", content="test user input")
@@ -912,7 +912,7 @@ class TestStepLifecycleEvents:
         chat_obj.io_stream = MagicMock()
         chat_obj.io_stream.yield_response = AsyncMock()
         chat_obj.io_stream.set_queue_done = AsyncMock()
-        chat_obj._di_resp.usage = None
+        chat_obj.usage = None
 
         train_msg = Message(role="system", content="Test system message")
         user_msg = Message(role="user", content="test user input")
@@ -1247,11 +1247,11 @@ class TestStepLifecycleEvents:
             matcher._dead_at = datetime_now()
 
 
-# Peer input (reverse stream): send_to_producer -> drained at Step boundary
+# Offered and legacy reverse-stream items drain into context as plain user messages.
 
 
-class TestPeerInputDrain:
-    """Peer messages pushed via the reverse stream land in the context."""
+class TestInboxDrain:
+    """Inbox messages land in the context without any prefix."""
 
     @pytest.fixture
     def strategy(self):
@@ -1261,6 +1261,9 @@ class TestPeerInputDrain:
 
         from amrita_core.builtins.agent.react_comm import ReActAgentStrategy
         from amrita_core.chatmanager import ChatObject
+        from amrita_core.contexts import InteractionState
+        from amrita_core.enums import SuspendEnum
+        from amrita_core.interaction import InteractionInbox, InteractionSpec
 
         config = AmritaConfig()
         config.function_config = FunctionConfig()
@@ -1275,7 +1278,13 @@ class TestPeerInputDrain:
         chat_obj.config = config
         # Real bidirectional stream: yield_response buffers internally (no consumer attached) and the reverse channel stays usable.
         chat_obj.io_stream = SuspendObjectStream()
-        chat_obj._di_resp.usage = None
+        chat_obj.usage = None
+        inbox = InteractionInbox(
+            chat_obj.io_stream,
+            session_id="test-session",
+            spec=InteractionSpec(points=(SuspendEnum.STEP_BOUNDARY.value,)),
+        )
+        chat_obj._di_interaction = InteractionState(inbox=inbox)
 
         train_msg = Message(role="system", content="Test system message")
         user_msg = Message(role="user", content="test user input")
@@ -1295,35 +1304,60 @@ class TestPeerInputDrain:
         st.tools_manager.tools_meta = MagicMock(return_value={})
         return st
 
-    def test_peer_messages_drained_at_step_boundary(self, strategy):
-        """Messages pushed before intro_step appear in the context."""
+    def test_offered_message_is_inserted_without_marker(self, strategy):
+        """An offered message becomes a plain user message with metadata."""
+        result = asyncio_run(strategy.inbox.offer("human says hi"))
+        assert result.accepted is True
 
+        asyncio_run(strategy.drain_inbox())
+
+        msgs = strategy.ctx.message.unwrap(exclude_system=True)
+        assert msgs[-1].role == "user"
+        assert msgs[-1].content == "human says hi"
+        assert msgs[-1].interaction_metadata is not None
+        assert msgs[-1].interaction_metadata["source"] == "user"
+        assert "[peer message]" not in msgs[-1].content
+
+    def test_no_message_is_noop(self, strategy):
+        asyncio_run(strategy.drain_inbox())
+        msgs = strategy.ctx.message.unwrap(exclude_system=True)
+        assert len(msgs) == 2  # memory entry + user_query, both the original input
+        assert all(m.content == "test user input" for m in msgs)
+
+    def test_offer_after_finish_is_rejected(self, strategy):
+        """Once the turn finishes, offers are not deliverable and drain is a no-op."""
+        strategy.inbox.finish()
+        result = asyncio_run(strategy.inbox.offer("too late"))
+        assert result.accepted is False
+        assert result.reason == "no_active_run"
+
+        asyncio_run(strategy.drain_inbox())
+        msgs = strategy.ctx.message.unwrap(exclude_system=True)
+        assert all(m.content != "too late" for m in msgs)
+
+    def test_legacy_reverse_stream_is_forwarded(self, strategy):
+        """send_to_producer keeps working: items are appended in order, unmarked."""
         stream = strategy.io_stream
         asyncio_run(stream.send_to_producer("human says hi"))
         asyncio_run(stream.send_to_producer({"key": "value"}))
 
-        asyncio_run(strategy.intro_step("execute"))
+        asyncio_run(strategy.drain_inbox())
 
         msgs = strategy.ctx.message.unwrap(exclude_system=True)
-        peer_msgs = [m for m in msgs if "[peer message]" in getattr(m, "content", "")]
-        assert len(peer_msgs) == 2
-        assert peer_msgs[0].content == "[peer message]\nhuman says hi"
-        assert peer_msgs[1].content == "[peer message]\n{'key': 'value'}"
+        user_msgs = msgs[2:]
+        assert [m.content for m in user_msgs] == ["human says hi", "{'key': 'value'}"]
+        assert all(m.interaction_metadata is not None for m in user_msgs)
+        assert all(
+            "[peer message]" not in m.content
+            for m in user_msgs
+            if isinstance(m.content, str)
+        )
 
-    def test_no_peer_messages_is_noop(self, strategy):
-        """Empty reverse stream: intro_step leaves the context untouched."""
-        asyncio_run(strategy.intro_step("execute"))
+    def test_deprecated_alias_still_drains(self, strategy):
+        asyncio_run(strategy.inbox.offer("via alias"))
+        asyncio_run(strategy.drain_peer_input())
         msgs = strategy.ctx.message.unwrap(exclude_system=True)
-        peer_msgs = [m for m in msgs if "[peer message]" in getattr(m, "content", "")]
-        assert peer_msgs == []
-
-    def test_peer_messages_after_close_are_dropped(self, strategy):
-        """After on_post_process, later peer pushes never reach the context."""
-        asyncio_run(strategy.on_post_process())
-        asyncio_run(strategy.intro_step("execute"))
-        msgs = strategy.ctx.message.unwrap(exclude_system=True)
-        peer_msgs = [m for m in msgs if "[peer message]" in getattr(m, "content", "")]
-        assert peer_msgs == []
+        assert msgs[-1].content == "via alias"
 
 
 def datetime_now():

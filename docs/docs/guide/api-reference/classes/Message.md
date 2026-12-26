@@ -9,6 +9,7 @@ The Message class represents a single message in the conversation.
 - `tool_calls` (list[`ToolCall`] | None): List of tool calls, optional
 - `reasoning_content` (str | None): Reasoning/thinking content from the model (only valid for `role="assistant"`)
 - `reasoning_signature` (str | None): Anthropic thinking signature for round-tripping
+- `interaction_metadata` (dict[str, Any] | None): Transient provenance of an interaction message (source, offered time). Excluded from serialization — it never reaches a provider payload or persisted memory; reading it is a Core/UI concern
 
 ## Example
 

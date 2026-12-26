@@ -35,30 +35,6 @@ from amrita_core.types.tool import block_label_of_type, degraded_block_note
 from amrita_core.utils import model_dump
 
 
-def _system_block_text(item: object) -> str:
-    """Flatten one ``system`` block to plain text.
-
-    ``text`` blocks keep their body; every other block becomes the same degrade
-    note the gateway writes, so one payload reads the same way across turns.
-    """
-    if not isinstance(item, dict):
-        return str(item) if isinstance(item, str) else ""
-    if item.get("type") == "text":
-        return str(item.get("text") or "")
-    return degraded_block_note(block_label_of_type(str(item.get("type"))))
-
-
-def _file_block_note(
-    raw: object,
-    template: str = "<file:{name} omitted: this adapter cannot carry file blocks>",
-) -> str:
-    """Note for a ``file`` block this adapter cannot send."""
-    name = ""
-    if isinstance(raw, dict):
-        name = str(raw.get("filename") or raw.get("file_id") or "")
-    return template.format(name=name)
-
-
 def _anthropic_usage(u: object) -> UniResponseUsage[int]:
     """Map Anthropic's usage onto the framework's usage model.
 
@@ -203,10 +179,16 @@ try:
                         )
                 elif item_type == "file":
                     # ``file`` blocks need a beta header the adapter cannot inject, so they become a text note.
+                    raw_file = item.get("file")
+                    file_name = (
+                        str(raw_file.get("filename") or raw_file.get("file_id") or "")
+                        if isinstance(raw_file, dict)
+                        else ""
+                    )
                     blocks.append(
                         {
                             "type": "text",
-                            "text": _file_block_note(item.get("file")),
+                            "text": f"<file:{file_name} omitted: this adapter cannot carry file blocks>",
                         }
                     )
             return blocks or [{"type": "text", "text": ""}]
@@ -242,7 +224,20 @@ try:
                     flush_tool_results()
                     # System takes text only, so blocks are flattened here; non-text blocks get the gateway note.
                     if isinstance(content, list):
-                        text = "".join(_system_block_text(item) for item in content)
+                        system_parts: list[str] = []
+                        for item in content:
+                            if not isinstance(item, dict):
+                                if isinstance(item, str):
+                                    system_parts.append(item)
+                            elif item.get("type") == "text":
+                                system_parts.append(str(item.get("text") or ""))
+                            else:
+                                system_parts.append(
+                                    degraded_block_note(
+                                        block_label_of_type(str(item.get("type")))
+                                    )
+                                )
+                        text = "".join(system_parts)
                     else:
                         text = content or ""
                     converted.append({"role": "system", "content": text})

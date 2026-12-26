@@ -272,6 +272,10 @@ export default withMermaid({
                 text: "Migration Guide: 1.3 -> 1.4",
                 link: "/guide/migration-1.4",
               },
+              {
+                text: "Migration Guide: 1.7 -> 1.8",
+                link: "/guide/migration-1.8",
+              },
             ],
           },
           {
@@ -346,8 +350,16 @@ export default withMermaid({
                 link: "/guide/api-reference/classes/ChatObjectMeta",
               },
               {
+                text: "InteractionInbox",
+                link: "/guide/api-reference/classes/InteractionInbox",
+              },
+              {
                 text: "ClientManager",
                 link: "/guide/api-reference/classes/ClientManager",
+              },
+              {
+                text: "CompositeToolsManager",
+                link: "/guide/api-reference/classes/CompositeToolsManager",
               },
               {
                 text: "CompletionEvent",
@@ -396,6 +408,10 @@ export default withMermaid({
               {
                 text: "MCPClient",
                 link: "/guide/api-reference/classes/MCPClient",
+              },
+              {
+                text: "MCPServerSpec",
+                link: "/guide/api-reference/classes/MCPServerSpec",
               },
               {
                 text: "MemoryBackend",
@@ -656,6 +672,7 @@ export default withMermaid({
               { text: "迁移指南：1.1 -> 1.2", link: "/zh/guide/migration-1.2" },
               { text: "迁移指南：1.2 -> 1.3", link: "/zh/guide/migration-1.3" },
               { text: "迁移指南：1.3 -> 1.4", link: "/zh/guide/migration-1.4" },
+              { text: "迁移指南：1.7 -> 1.8", link: "/zh/guide/migration-1.8" },
             ],
           },
           {
@@ -725,8 +742,16 @@ export default withMermaid({
                 link: "/zh/guide/api-reference/classes/ChatObjectMeta",
               },
               {
+                text: "InteractionInbox",
+                link: "/zh/guide/api-reference/classes/InteractionInbox",
+              },
+              {
                 text: "ClientManager",
                 link: "/zh/guide/api-reference/classes/ClientManager",
+              },
+              {
+                text: "CompositeToolsManager",
+                link: "/zh/guide/api-reference/classes/CompositeToolsManager",
               },
               {
                 text: "CompletionEvent",
@@ -775,6 +800,10 @@ export default withMermaid({
               {
                 text: "MCPClient",
                 link: "/zh/guide/api-reference/classes/MCPClient",
+              },
+              {
+                text: "MCPServerSpec",
+                link: "/zh/guide/api-reference/classes/MCPServerSpec",
               },
               {
                 text: "MemoryBackend",

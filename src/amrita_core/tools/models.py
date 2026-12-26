@@ -44,19 +44,6 @@ def cast_mcp_properties_to_amrita(
     return properties_dict
 
 
-def _extract_types_from_anyof(prop: MCPProperty) -> list[JSON_OBJECT_TYPE]:
-    """Extract type values from an anyOf list."""
-    types: list[JSON_OBJECT_TYPE] = []
-    if prop.anyOf:
-        for sub in prop.anyOf:
-            if sub.type:
-                if isinstance(sub.type, list):
-                    types.extend(cast(list[JSON_OBJECT_TYPE], sub.type))
-                else:
-                    types.append(cast(JSON_OBJECT_TYPE, sub.type))
-    return types
-
-
 def _copy_constraints(
     target: dict[str, Any], source: MCPProperty, names: tuple[str, ...]
 ) -> None:
@@ -86,7 +73,13 @@ def _convert_single_property(mcp_prop: MCPProperty) -> FunctionPropertySchema:
         )
     elif mcp_prop.anyOf:
         # Extract types from anyOf
-        extracted = _extract_types_from_anyof(mcp_prop)
+        extracted: list[JSON_OBJECT_TYPE] = []
+        for sub in mcp_prop.anyOf:
+            if sub.type:
+                if isinstance(sub.type, list):
+                    extracted.extend(cast(list[JSON_OBJECT_TYPE], sub.type))
+                else:
+                    extracted.append(cast(JSON_OBJECT_TYPE, sub.type))
         prop_type = (
             extracted
             if len(extracted) > 1

@@ -118,19 +118,6 @@ def _content_parts(content: Any, *, assistant: bool = False) -> list[dict[str, A
     return parts or ([] if assistant else [{"type": text_type, "text": ""}])
 
 
-def _tool_output(content: Any) -> str | list[dict[str, Any]]:
-    """``function_call_output.output``: plain text, or a part list.
-
-    A string is passed through unchanged - providers treat it as one text part,
-    and keeping it a string avoids reserializing large plain-text results.
-    """
-    if content is None:
-        return ""
-    if isinstance(content, str):
-        return content
-    return _content_parts(content)
-
-
 def _reasoning_items_from(signature: str | None) -> list[dict[str, Any]]:
     """Read back the reasoning items stored on an assistant message.
 
@@ -175,11 +162,18 @@ def _to_input_items(messages: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
         role = msg.get("role")
         content = msg.get("content")
         if role == "tool":
+            output: str | list[dict[str, Any]]
+            if content is None:
+                output = ""
+            elif isinstance(content, str):
+                output = content
+            else:
+                output = _content_parts(content)
             items.append(
                 {
                     "type": "function_call_output",
                     "call_id": msg.get("tool_call_id", ""),
-                    "output": _tool_output(content),
+                    "output": output,
                 }
             )
         elif role == "assistant":
@@ -267,21 +261,19 @@ def _usage(usage: Any) -> UniResponseUsage | None:
     )
 
 
-def _stop_reason(response: Any, has_tool_calls: bool) -> STOP_REASON:
-    """Derive the framework stop reason from a Responses object."""
-    status = getattr(response, "status", None)
-    if status == "incomplete":
-        return "max_tokens"
-    return "tool_use" if has_tool_calls else "stop_sequence"
-
-
 def _metadata(response: Any, has_tool_calls: bool) -> RequestMetadata:
     """Build request metadata; the response id is the only request id exposed."""
+    status = getattr(response, "status", None)
+    stop_reason: STOP_REASON = (
+        "max_tokens"
+        if status == "incomplete"
+        else ("tool_use" if has_tool_calls else "stop_sequence")
+    )
     return RequestMetadata(
         model=getattr(response, "model", "__NOT_GIVEN__"),
         original_request_id=getattr(response, "id", None),
         stop_sequence=None,
-        stop_reason=_stop_reason(response, has_tool_calls),
+        stop_reason=stop_reason,
     )
 
 

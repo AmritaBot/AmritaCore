@@ -104,6 +104,12 @@
 - **描述**：离开 Step 边界
 - **用途**：已完成 Step 在此汇总，并在此评估 Step 之间的压缩
 
+### `STEP_BOUNDARY`
+
+- **值**：`"ChatObject::step_boundary"`
+- **描述**：step 循环的迭代条件节点（`iter_cond`）
+- **用途**：**graceful 停止的挂起点**。consumer 在该 tag 上 arm `wait_to_suspend`；解释器在条件求值之前停住。resume 后停止标志使条件返回 `False`，因此本轮在收尾后结束，而不是再开一轮工具调用。`ChatObject` 在 step 工作流的 `InteractionSpec` 中声明该点
+
 ## 使用示例
 
 ```python

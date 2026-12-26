@@ -124,17 +124,26 @@ logs: `Empty decomposition response (request_id=..., thinking_content=True)`.
   well-formed
 - Tool signatures — watch the `stall` metadata to confirm detection works
 
-## 6. Peer Messages Not Reaching the Agent
+## 6. Interaction Message Not Reaching the Agent
 
-**Symptom**: `send_to_producer(...)` worked but the agent never saw the text.
+**Symptom**: `chat.interaction.offer(...)` returned `accepted=True` but the
+agent never saw the text (or `send_to_producer(...)` was silently ignored).
 
-**Root cause**: peer messages are consumed **at Step boundaries only**
-(`intro_step`); inside a Step they queue; after the run they are dropped
-(channel closed).
+**Root causes**:
 
-**Fix**: push before the run starts (or between Steps) for guaranteed
-delivery; for mid-run pushes, accept they may be picked up at the next
-boundary — see [Streaming](../tutorials/streaming.md).
+- The offer landed **after the run finished**: the inbox rejects it
+  (`accepted=False`, `reason="no_active_run"`); a legacy
+  `send_to_producer` after `send_done_to_producer()` raises.
+- The workflow has **no drain point**: only the built-in ReAct strategies
+  drain the inbox. A custom `workflow=` / `rag` / `workflow`-category
+  strategy must call `strategy.drain_inbox()` (or consume the reverse stream
+  itself) if it wants interjections.
+- `send_to_producer()` is only forwarded by the **built-in ReAct strategy**;
+  a custom strategy that already claimed the reverse generator keeps it.
+
+**Fix**: offer before `begin()` or while a ReAct turn runs; for step workflow
+the message is visible between tool rounds. See
+[Streaming](../tutorials/streaming.md) and [Suspend & Resume](../advanced/suspend.md).
 
 ## 7. `Global AmritaConfig is not initialized`
 

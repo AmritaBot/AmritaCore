@@ -18,6 +18,7 @@ from amrita_core.agent.strategy import (
 )
 from amrita_core.base.backend import BackendSlots
 from amrita_core.config import AmritaConfig
+from amrita_core.interaction import InteractionInbox
 from amrita_core.preset import MultiPresetManager, PresetManager
 from amrita_core.tools.manager import MultiToolsManager, ToolsManager
 from amrita_core.tools.mcp import ClientManager, MultiClientManager
@@ -71,6 +72,18 @@ class WorkingState:
     context_wrap: SendMessageWrap | None = None  # Be set in runtime
     # Answer the agentic loop already produced, if any.
     final_response: UniResponse[str, list[ToolCall] | None] | None = None
+
+
+@dataclass
+class InteractionState:
+    """Per-turn interaction state (inbox + stop request).
+
+    Injected by ``ChatObject`` and reached from strategies/nodes through
+    ``strategy.inbox``; it is not passed as an interpreter extra arg so manual
+    workflow construction stays backward compatible.
+    """
+
+    inbox: InteractionInbox
 
 
 @dataclass

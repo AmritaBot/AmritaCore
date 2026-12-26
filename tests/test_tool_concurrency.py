@@ -83,7 +83,7 @@ def strategy():
     chat_obj.io_stream = MagicMock()
     chat_obj.io_stream.yield_response = AsyncMock()
     chat_obj.io_stream.set_queue_done = AsyncMock()
-    chat_obj._di_ability.ability = AbilityContext(tools=MultiToolsManager())
+    chat_obj.ability = AbilityContext(tools=MultiToolsManager())
     chat_obj.train = Message(role="system", content="Test system message")
 
     user_msg = Message(role="user", content="test user input")

@@ -74,11 +74,6 @@ _FIELD_CONSTRAINT_KEYS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _allows_none_type(type_hint: Any) -> bool:
-    """Whether a type hint is a union that includes ``None``."""
-    return type(None) in get_args(type_hint)
-
-
 def _field_constraints(metadata: Sequence[Any]) -> dict[str, Any]:
     """Collect the constraints Pydantic recorded for one field.
 
@@ -132,14 +127,6 @@ def _apply_field_constraints(
             schema.maxItems = value
 
 
-def _is_container_type(type_hint: Any) -> bool:
-    """Check if a type hint is a container type (List, Dict)"""
-    if hasattr(type_hint, "__origin__"):
-        origin = get_origin(type_hint)
-        return origin in (list, dict)
-    return False
-
-
 def _is_pydantic_model(type_hint: Any) -> bool:
     """Check if a type hint is a Pydantic model"""
     try:
@@ -173,7 +160,7 @@ def pydantic_model_to_property_schema(
 
         if field_info.is_required():
             required_fields.append(field_name)
-            if _allows_none_type(field_type):
+            if type(None) in get_args(field_type):
                 field_schema.nullable = True
         elif field_info.default is not PydanticUndefined:
             field_schema.default = field_info.default
@@ -231,7 +218,10 @@ def python_type_to_property_schema(
             if item_type is Any or item_type is object:
                 raise ValueError("List elements cannot be Any or object type")
 
-            if _is_container_type(item_type):
+            if hasattr(item_type, "__origin__") and get_origin(item_type) in (
+                list,
+                dict,
+            ):
                 raise ValueError(
                     "Nested containers are not allowed. Use Pydantic models for "
                     "complex nested structures."
@@ -377,14 +367,6 @@ def _declared_types(prop: FunctionPropertySchema) -> list[str]:
     return list(prop.type) if isinstance(prop.type, list) else [prop.type]
 
 
-def _non_null_types(prop: FunctionPropertySchema) -> list[str]:
-    return [t for t in _declared_types(prop) if t != "null"]
-
-
-def _allows_null(prop: FunctionPropertySchema) -> bool:
-    return "null" in _declared_types(prop) or bool(prop.nullable)
-
-
 def _numeric_bounds(prop: FunctionPropertySchema, *, integer: bool) -> dict[str, Any]:
     """Inclusive Pydantic bounds derived from the JSON Schema numeric keywords.
 
@@ -460,18 +442,10 @@ def _unique_items(values: list[Any]) -> list[Any]:
     return values
 
 
-def _literal_of(values: Sequence[Any]) -> Any | None:
-    """``Literal[...]`` when every value is a homogeneous scalar, else ``None``."""
-    kinds = {type(value) for value in values}
-    if len(kinds) != 1 or not kinds <= {str, int, float, bool}:
-        return None
-    return Literal[tuple(values)]
-
-
 def _restrict_to_values(annotation: Any, values: Sequence[Any]) -> Any:
-    literal = _literal_of(values)
-    if literal is not None:
-        return literal
+    kinds = {type(value) for value in values}
+    if len(kinds) == 1 and kinds <= {str, int, float, bool}:
+        return Literal[tuple(values)]
     allowed = tuple(values)
 
     def _check(value: Any) -> Any:
@@ -480,19 +454,6 @@ def _restrict_to_values(annotation: Any, values: Sequence[Any]) -> Any:
         return value
 
     return Annotated[annotation, AfterValidator(_check)]
-
-
-def _restricted_values(prop: FunctionPropertySchema) -> Sequence[Any]:
-    if prop.const is not None:
-        return [prop.const]
-    if prop.enum is not None:
-        return list(prop.enum)
-    return []
-
-
-def _union(parts: Sequence[Any]) -> Any:
-    """Union of runtime annotations, built with ``|`` since the input is dynamic."""
-    return reduce(or_, parts)
 
 
 def _extra_value_annotation(additional: Mapping[str, Any]) -> Any | None:
@@ -575,31 +536,26 @@ def _object_annotation(prop: FunctionPropertySchema) -> Any:
     return Annotated[model, AfterValidator(_extra_value_checker(extra_annotation))]
 
 
-def _array_annotation(prop: FunctionPropertySchema) -> Any:
-    if prop.items is None:
-        return list[Any]
-    return list[_annotation_for(prop.items)]
-
-
-def _type_part(prop: FunctionPropertySchema, json_type: str) -> Any:
-    if json_type == "object":
-        return _object_annotation(prop)
-    if json_type == "array":
-        return _array_annotation(prop)
-    return _JSON_SCALAR_TYPES.get(json_type, Any)
-
-
 def _annotation_for(prop: FunctionPropertySchema) -> Any:
     """Compile one property schema into the Pydantic annotation that checks it."""
-    declared = _non_null_types(prop)
-    parts = [_type_part(prop, json_type) for json_type in declared]
+    declared = [t for t in _declared_types(prop) if t != "null"]
+    parts: list[Any] = []
+    for json_type in declared:
+        if json_type == "object":
+            parts.append(_object_annotation(prop))
+        elif json_type == "array":
+            parts.append(
+                list[Any] if prop.items is None else list[_annotation_for(prop.items)]
+            )
+        else:
+            parts.append(_JSON_SCALAR_TYPES.get(json_type, Any))
 
     if not parts:
         annotation: Any = Any
     elif len(parts) == 1:
         annotation = parts[0]
     else:
-        annotation = _union(parts)
+        annotation = reduce(or_, parts)
 
     if len(declared) == 1:
         kwargs = _constraint_kwargs(prop, declared[0])
@@ -608,11 +564,15 @@ def _annotation_for(prop: FunctionPropertySchema) -> Any:
         if declared[0] == "array" and prop.uniqueItems:
             annotation = Annotated[annotation, AfterValidator(_unique_items)]
 
-    values = _restricted_values(prop)
+    values: Sequence[Any] = (
+        [prop.const]
+        if prop.const is not None
+        else (list(prop.enum) if prop.enum is not None else [])
+    )
     if values:
         annotation = _restrict_to_values(annotation, values)
 
-    if _allows_null(prop):
+    if "null" in _declared_types(prop) or bool(prop.nullable):
         annotation = annotation | None
     return annotation
 

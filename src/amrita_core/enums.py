@@ -18,3 +18,5 @@ class SuspendEnum(str, Enum):
     # Builtin ReAct step-loop boundary markers (native instruction loop).
     STEP_INTRO = "ChatObject::step_intro"
     STEP_LEAVE = "ChatObject::step_leave"
+    # Loop-condition node of the step iteration loop: the graceful-stop park point.
+    STEP_BOUNDARY = "ChatObject::step_boundary"

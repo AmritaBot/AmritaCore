@@ -100,7 +100,7 @@ class _StrategyBase(ABC):
         if self.ctx.usage is not None:
             return self.ctx.usage
         if self.chat_object is not None:
-            return self.chat_object._di_resp.usage
+            return self.chat_object.usage
         return None
 
     # _bind — populate runtime references from StrategyContext
@@ -113,7 +113,7 @@ class _StrategyBase(ABC):
         if ctx.tools_manager is not None:
             self.tools_manager = ctx.tools_manager
         elif ctx.chat_object is not None:
-            ability = ctx.chat_object._di_ability.ability
+            ability = ctx.chat_object.ability
             self.tools_manager = (
                 ability.tools if ability is not None else MultiToolsManager()
             )

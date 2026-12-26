@@ -57,19 +57,6 @@ RESPONSE_TYPE: typing.TypeAlias = str | MessageContent
 _DEGRADE_WARNED: set[tuple[str, str]] = set()
 
 
-def _warn_degrade_once(protocol: str, kind: str) -> None:
-    """Warn once per (protocol, payload kind) pair, so a reason does not flood the log."""
-    key = (protocol, kind)
-    if key in _DEGRADE_WARNED:
-        return
-    _DEGRADE_WARNED.add(key)
-    logger.warning(
-        f"Adapter `{protocol}` declares no {kind} support; non-text blocks in this"
-        " turn are replaced with a text placeholder in the outgoing payload."
-        " The stored history is left untouched."
-    )
-
-
 def _degrade_blocks(content: list[Content]) -> list[Content]:
     """Replace non-text blocks with a text note; text blocks pass through.
 
@@ -215,7 +202,14 @@ def _prepare_payload(
         if not needs_degrade:
             prepared.append(item)
             continue
-        _warn_degrade_once(preset.protocol, "input_multimodal")
+        warn_key = (preset.protocol, "input_multimodal")
+        if warn_key not in _DEGRADE_WARNED:
+            _DEGRADE_WARNED.add(warn_key)
+            logger.warning(
+                f"Adapter `{preset.protocol}` declares no input_multimodal support; non-text blocks in this"
+                " turn are replaced with a text placeholder in the outgoing payload."
+                " The stored history is left untouched."
+            )
         prepared.append(
             item.model_copy(update={"content": _degrade_blocks(item.content)})
         )
@@ -295,16 +289,6 @@ def _register_assistant_tool_calls(msg: Message, tool_pairs: dict[str, str]) -> 
 _MAX_PAYLOAD_CHARS = 500
 
 
-def _format_payload(it: int, messages: Sequence[typing.Any]) -> str:
-    """Format a payload location string, truncating large bodies."""
-    if it == -1:
-        return "Unknown"
-    raw = str(messages[it])
-    if len(raw) > _MAX_PAYLOAD_CHARS:
-        raw = raw[:_MAX_PAYLOAD_CHARS] + "...<truncated>"
-    return f"{it}: {raw}"
-
-
 def _validate_msg_list(
     messages: Sequence[typing.Any],
     thinking_config: ThinkingConfig | None = None,
@@ -375,23 +359,22 @@ def _validate_msg_list(
                 " matching tool messages"
             )
     except ValidationError as e:
-        details = _format_validation_errors(e)
-        raise ValueError(
-            f"Payload at {_format_payload(it, messages)}: {details}"
-        ) from e
+        err_parts = [
+            f"{'.'.join(str(seg) for seg in err['loc'])}: {err.get('msg', 'Unknown error')}"
+            for err in e.errors()
+        ]
+        details = "; ".join(err_parts) if err_parts else str(e)
+        if it == -1:
+            payload_loc = "Unknown"
+        else:
+            raw_payload = str(messages[it])
+            if len(raw_payload) > _MAX_PAYLOAD_CHARS:
+                raw_payload = raw_payload[:_MAX_PAYLOAD_CHARS] + "...<truncated>"
+            payload_loc = f"{it}: {raw_payload}"
+        raise ValueError(f"Payload at {payload_loc}: {details}") from e
 
     _apply_thinking_filter(validated_messages, thinking_config)
     return validated_messages
-
-
-def _format_validation_errors(e: ValidationError) -> str:
-    """Extract human-readable details from a pydantic ValidationError."""
-    parts: list[str] = []
-    for err in e.errors():
-        loc = ".".join(str(seg) for seg in err["loc"])
-        msg = err.get("msg", "Unknown error")
-        parts.append(f"{loc}: {msg}")
-    return "; ".join(parts) if parts else str(e)
 
 
 def _apply_thinking_filter(

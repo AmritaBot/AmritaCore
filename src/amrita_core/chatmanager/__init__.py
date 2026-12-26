@@ -8,6 +8,7 @@ from .chat_object import (
     RESPONSE_CALLBACK_TYPE,
     ChatObject,
     _step_workflow_rendered,
+    step_workflow_rendered,
 )
 
 __all__ = [
@@ -20,4 +21,5 @@ __all__ = [
     "SuspendEnum",
     "_step_workflow_rendered",
     "chat_manager",
+    "step_workflow_rendered",
 ]

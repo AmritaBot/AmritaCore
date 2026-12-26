@@ -41,7 +41,6 @@ from amrita_core.types.content import TextContent
 from amrita_core.types.memory import MemoryModel
 from amrita_core.types.message import (
     CONTENT_LIST_TYPE,
-    CONTENT_LIST_TYPE_ITEM,
     Message,
 )
 from amrita_core.types.preset import (
@@ -51,14 +50,6 @@ from amrita_core.types.preset import (
 )
 from amrita_core.types.tool import ToolResult
 from amrita_core.usage import SessionUsageProxy
-
-
-def _count_non_text_blocks(msg: CONTENT_LIST_TYPE_ITEM) -> int:
-    """Count the non-text blocks carried by one message."""
-    content = getattr(msg, "content", None)
-    if not isinstance(content, list):
-        return 0
-    return sum(1 for block in content if not isinstance(block, TextContent))
 
 
 def split_history(
@@ -312,14 +303,24 @@ class ContextCompactor:
         estimated here, and counting an image as a chunk of text keeps that
         split in one unit.
         """
-        return [
-            max(
-                1,
-                sum(len(chunk) for chunk in text_generator([msg], full_message=True))
-                + non_text_block_weight * _count_non_text_blocks(msg),
+        sizes: list[int] = []
+        for msg in messages:
+            content = getattr(msg, "content", None)
+            non_text = (
+                sum(1 for block in content if not isinstance(block, TextContent))
+                if isinstance(content, list)
+                else 0
             )
-            for msg in messages
-        ]
+            sizes.append(
+                max(
+                    1,
+                    sum(
+                        len(chunk) for chunk in text_generator([msg], full_message=True)
+                    )
+                    + non_text_block_weight * non_text,
+                )
+            )
+        return sizes
 
     def _estimate(self, messages: CONTENT_LIST_TYPE, reported: int) -> list[int]:
         """Spread the provider's reported prompt size over the messages.
