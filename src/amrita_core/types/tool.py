@@ -104,24 +104,20 @@ def content_text(
             if item_type == "text":
                 parts.append(str(block.get("text") or ""))
             else:
+                raw_file = block.get("file")
+                file_name = (
+                    str(raw_file.get("filename") or raw_file.get("file_id") or "")
+                    if isinstance(raw_file, dict)
+                    else ""
+                )
                 parts.append(
                     placeholder.format(
-                        label=block_label_of_type(
-                            item_type, _raw_file_block_name(block)
-                        )
+                        label=block_label_of_type(item_type, file_name)
                     )
                 )
         else:
             parts.append(placeholder.format(label=block_label(block)))
     return "".join(parts)
-
-
-def _raw_file_block_name(block: dict[str, Any]) -> str:
-    """Filename from a not-yet-coerced ``file`` block, or an empty string."""
-    raw = block.get("file")
-    if not isinstance(raw, dict):
-        return ""
-    return str(raw.get("filename") or raw.get("file_id") or "")
 
 
 class ToolResult(BaseModel):

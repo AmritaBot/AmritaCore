@@ -270,23 +270,19 @@ def STEP_SUMMARY_FALLBACK(loop: AgentLoopState) -> None:
 # Function bodies shared by the nodes and the strategy wrappers.
 
 
-def _snapshot_lines(rs: "AgentRunState") -> list[str]:
+def plan_status_snapshot(rs: "AgentRunState") -> str | None:
+    """Render the plan snapshot, or ``None`` when there is nothing to show."""
+    if rs.simple_mode or not rs.plan:
+        return None
     done = set(rs.completed_step_ids)
     lines = []
-    for node in rs.plan or []:
+    for node in rs.plan:
         state = "done" if node.id in done else "pending"
         if node.id == rs.current_step_id:
             state = "current"
         deps = f" (after: {', '.join(node.depends_on)})" if node.depends_on else ""
         lines.append(f"- {node.id} [{state}]{deps}: {node.description}")
-    return lines
-
-
-def plan_status_snapshot(rs: "AgentRunState") -> str | None:
-    """Render the plan snapshot, or ``None`` when there is nothing to show."""
-    if rs.simple_mode or not rs.plan:
-        return None
-    return "[Plan status]\n" + "\n".join(_snapshot_lines(rs))
+    return "[Plan status]\n" + "\n".join(lines)
 
 
 def plan_status_note(rs: "AgentRunState") -> str:
