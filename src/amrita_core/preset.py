@@ -85,11 +85,26 @@ class MultiPresetManager:
             raise ValueError(f"Preset {preset.name} already exists")
         self._presets[preset.name] = preset
 
+    @property
+    def presets(self) -> dict[str, ModelPreset]:
+        """Shallow copy of registered presets keyed by name."""
+        return dict(self._presets)
+
+    @property
+    def default_preset(self) -> ModelPreset | None:
+        """Currently configured default preset, or ``None`` if unset."""
+        return self._default_preset
+
     def get_all_presets(self) -> list[ModelPreset]:
         """
         Get all presets.
         """
         return list(self._presets.values())
+
+    def clear(self) -> None:
+        """Remove all registered presets and unset the default preset."""
+        self._presets.clear()
+        self._default_preset = None
 
     async def test_single_preset(self, preset: ModelPreset | str) -> PresetReport:
         """Test a single preset for parallel execution"""

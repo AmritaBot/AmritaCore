@@ -6,7 +6,7 @@ from datetime import datetime
 from functools import wraps
 from io import StringIO
 from types import TracebackType
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 from uuid import uuid4
 
 from amrita_sense import (
@@ -55,6 +55,7 @@ from amrita_core.config import AmritaConfig, get_config
 from amrita_core.consts import DEFAULT_TEMPLATE
 from amrita_core.contents import MessageContent, MessageWithMetadata
 from amrita_core.contexts import (
+    AbilityContext,
     AbilityState,
     AgentLoopState,
     DatabackendOptions,
@@ -77,8 +78,12 @@ from amrita_core.types import (
     Message,
     ModelPreset,
     SendMessageWrap,
+    UniResponse,
     UniResponseUsage,
 )
+
+if TYPE_CHECKING:
+    from amrita_core.builtins.agent.state import AgentRunState
 from amrita_core.types.memory import MemoryModel
 from amrita_core.usage import SessionUsageProxy
 from amrita_core.utils import get_current_datetime_timestamp
@@ -351,7 +356,7 @@ class ChatObject:
                             points=(SuspendEnum.STEP_BOUNDARY.value,),
                             boundary="after the current Step",
                         )
-                        if self._workflow is _step_workflow_rendered
+                        if self._workflow is step_workflow_rendered
                         else InteractionSpec()
                     )
                 ),
@@ -467,6 +472,30 @@ class ChatObject:
         end the turn.
         """
         return self._di_interaction.inbox
+
+    @property
+    def run_state(self) -> "AgentRunState | None":
+        """Current step-level run state for the agent loop, if initialized."""
+        return self._di_loop.run_state
+
+    @property
+    def usage(self) -> SessionUsageProxy | None:
+        """Per-session usage accounting proxy, if attached."""
+        return self._di_resp.usage
+
+    @property
+    def response(self) -> UniResponse | None:
+        """Final or latest model response recorded for this turn."""
+        return self._di_resp.response
+
+    @response.setter
+    def response(self, val: UniResponse | None) -> None:
+        self._di_resp.response = val
+
+    @property
+    def ability(self) -> AbilityContext | None:
+        """Runtime ability context (tools, presets, MCP clients) for this turn."""
+        return self._di_ability.ability
 
     @property
     def data(self) -> MemoryModel:
@@ -892,7 +921,8 @@ _step_workflow: NodeCompose = (
     >> _post_runner
     >> COMMIT_MEMORY
 )
-_step_workflow_rendered = _step_workflow.render()
+step_workflow_rendered = _step_workflow.render()
+_step_workflow_rendered = step_workflow_rendered
 
 __all__ = [
     "AGENT_BLOCK",
@@ -900,4 +930,5 @@ __all__ = [
     "ChatObject",
     "_step_workflow_rendered",
     "_workflow_rendered",
+    "step_workflow_rendered",
 ]

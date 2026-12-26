@@ -246,7 +246,7 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
         """
         self.ctx.final_response = response
         if self.chat_object is not None:
-            self.chat_object._di_resp.response = response
+            self.chat_object.response = response
 
     async def _model_round(
         self,

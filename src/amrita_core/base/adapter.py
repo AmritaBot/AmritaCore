@@ -220,6 +220,10 @@ class AdapterManager:
             self._load_lazy(protocol)
         return self._adapter_class
 
+    def clear(self) -> None:
+        """Clear all registered adapter classes."""
+        self._adapter_class.clear()
+
     def safe_get_adapter(self, protocol: str) -> type[ModelAdapter] | None:
         """Get adapter"""
         self._load_lazy(protocol)

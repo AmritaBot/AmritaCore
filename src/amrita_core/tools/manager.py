@@ -144,8 +144,18 @@ class MultiToolsManager:
                 f"Tool '{name}' does not exist or has been disabled.{hint}"
             )
 
+    @property
+    def disabled_tools(self) -> frozenset[str]:
+        """Read-only view of currently disabled tool names."""
+        return frozenset(self._disabled_tools)
+
     def get_disabled_tools(self) -> list[str]:
         return list(self._disabled_tools)
+
+    def clear(self) -> None:
+        """Remove all registered tools and reset disabled tool state."""
+        self._models.clear()
+        self._disabled_tools.clear()
 
     def is_concurrency_safe(self, name: str, arguments: dict[str, Any]) -> bool:
         """Tell whether one call may run alongside its sibling calls.
@@ -224,6 +234,11 @@ class CompositeToolsManager(MultiToolsManager):
         )
 
     def remove_tool(self, name: str) -> None:
+        raise TypeError(
+            "CompositeToolsManager is a read-only view; mutate an underlying manager instead."
+        )
+
+    def clear(self) -> None:
         raise TypeError(
             "CompositeToolsManager is a read-only view; mutate an underlying manager instead."
         )

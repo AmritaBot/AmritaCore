@@ -93,9 +93,9 @@ async def run_scenario(name: str, user_input: str, fail_db: bool) -> None:
         model_config={"stream": True, "temperature": 0.3},
         config=config,
     )
-    from amrita_core.chatmanager import _step_workflow_rendered
+    from amrita_core.chatmanager import step_workflow_rendered
 
-    chat = agent.get_chatobject(user_input, workflow=_step_workflow_rendered)
+    chat = agent.get_chatobject(user_input, workflow=step_workflow_rendered)
     print("\n--- stream ---")
     async with chat.begin():
         async for msg in chat.io_stream.get_response_generator():
@@ -109,7 +109,7 @@ async def run_scenario(name: str, user_input: str, fail_db: bool) -> None:
                         flush=True,
                     )
     print("\n--- run state ---")
-    rs: AgentRunState | None = chat._di_loop.run_state
+    rs: AgentRunState | None = chat.run_state
     if rs is not None:
         print(f"step_index={rs.step_index}")
         print(f"simple_mode={rs.simple_mode}")

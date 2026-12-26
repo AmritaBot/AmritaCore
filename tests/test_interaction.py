@@ -45,7 +45,7 @@ def build_strategy() -> ReActAgentStrategy:
     )
     chat_obj.config = config
     chat_obj.io_stream = SuspendObjectStream()
-    chat_obj._di_resp.usage = None
+    chat_obj.usage = None
     chat_obj._di_interaction = InteractionState(
         inbox=InteractionInbox(chat_obj.io_stream, session_id="test-session")
     )

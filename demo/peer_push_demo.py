@@ -39,7 +39,7 @@ def build_config():
 
 async def run() -> None:
     from amrita_core import create_agent, minimal_init
-    from amrita_core.chatmanager import _step_workflow_rendered
+    from amrita_core.chatmanager import step_workflow_rendered
 
     await minimal_init(build_config())
     agent = create_agent(
@@ -51,7 +51,7 @@ async def run() -> None:
     )
     chat = agent.get_chatobject(
         "Search the web for what AmritaCore is, then compute 17*3.",
-        workflow=_step_workflow_rendered,
+        workflow=step_workflow_rendered,
     )
 
     # Offer BEFORE the run starts: drained at the first Step boundary.
@@ -96,7 +96,7 @@ async def run() -> None:
         await asyncio.gather(*tasks, return_exceptions=True)
 
     print("\n--- done ---")
-    rs = chat._di_loop.run_state
+    rs = chat.run_state
     if rs is not None:
         print(
             f"steps={rs.step_index} phase={rs.current_phase} simple_mode={rs.simple_mode}"

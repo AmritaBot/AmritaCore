@@ -198,7 +198,7 @@ def strategy():
     chat_obj.io_stream = MagicMock()
     chat_obj.io_stream.yield_response = AsyncMock()
     chat_obj.io_stream.set_queue_done = AsyncMock()
-    chat_obj._di_resp.usage = None
+    chat_obj.usage = None
 
     train_msg = Message(role="system", content="Test system message")
     user_msg = Message(role="user", content="test user input")
@@ -912,7 +912,7 @@ class TestStepLifecycleEvents:
         chat_obj.io_stream = MagicMock()
         chat_obj.io_stream.yield_response = AsyncMock()
         chat_obj.io_stream.set_queue_done = AsyncMock()
-        chat_obj._di_resp.usage = None
+        chat_obj.usage = None
 
         train_msg = Message(role="system", content="Test system message")
         user_msg = Message(role="user", content="test user input")
@@ -1279,7 +1279,7 @@ class TestInboxDrain:
         chat_obj.config = config
         # Real bidirectional stream: yield_response buffers internally (no consumer attached) and the reverse channel stays usable.
         chat_obj.io_stream = SuspendObjectStream()
-        chat_obj._di_resp.usage = None
+        chat_obj.usage = None
         inbox = InteractionInbox(
             chat_obj.io_stream,
             session_id="test-session",

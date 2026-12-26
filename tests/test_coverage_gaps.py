@@ -215,7 +215,7 @@ class TestCallTool:
         tm = MagicMock()
         tm.get_tool.return_value = None
         co = MagicMock()
-        co._di_ability.ability = AbilityContext(tools=tm)
+        co.ability = AbilityContext(tools=tm)
         co.io_stream = MagicMock()
         wrap = SendMessageWrap(
             train=Message(role="system", content="sys"),
@@ -246,7 +246,7 @@ class TestCallTool:
         tm = MagicMock()
         tm.get_tool.return_value = fake
         co = MagicMock()
-        co._di_ability.ability = AbilityContext(tools=tm)
+        co.ability = AbilityContext(tools=tm)
         co.io_stream = MagicMock()
         wrap = SendMessageWrap(
             train=Message(role="system", content="sys"),
@@ -277,7 +277,7 @@ class TestCallTool:
         tm = MagicMock()
         tm.get_tool.return_value = fake
         co = MagicMock()
-        co._di_ability.ability = AbilityContext(tools=tm)
+        co.ability = AbilityContext(tools=tm)
         co.io_stream = MagicMock()
         wrap = SendMessageWrap(
             train=Message(role="system", content="sys"),
