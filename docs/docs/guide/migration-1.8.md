@@ -60,6 +60,13 @@ cancel the turn.
 - Workflows that consume the reverse stream themselves are unaffected; Core
   only reads it from the built-in ReAct call sites.
 
+## 5. Reading model responses
+
+- Existing adapters can keep providing `content` and `tool_calls`. Do not discard empty text before checking for images. Render [UniResponse.output_items](api-reference/classes/UniResponse.md) to preserve mixed output order.
+- For OpenAI Responses, read the response object ID from `metadata.response_id`. Reserve `metadata.original_request_id` for HTTP tracing; it can be `None`.
+- Distinguish natural completion from a matched stop sequence, and `content_filter` from `refusal`. Inspect `metadata.raw_stop_reason` for the provider value.
+- Read `response.metrics.tokens_per_second` for generation speed. Treat `None` as unavailable, not zero. Raw response retention is off by default.
+
 ## Checklist
 
 - Replace `send_to_producer` with `chat.interaction.offer` in producers.

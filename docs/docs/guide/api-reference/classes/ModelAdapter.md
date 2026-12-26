@@ -87,6 +87,8 @@ class MyAdapter(ModelAdapter):
 | `input_multimodal`       | non-text blocks allowed in `user` / `system` content           |
 | `tool_result_multimodal` | non-text blocks allowed in `tool` message content              |
 | `fetch_models`           | implements `fetch_models()` (model catalogue)                 |
+| `output_modalities` | Output types the protocol can carry, e.g. `frozenset({"text", "image"})`. Defaults to text only. |
+| `output_multimodal` | Read-only property: `True` when `output_modalities` contains a non-text type. |
 
 Assign the **whole object** on a subclass; the dataclass is frozen, so mutating
 a field is not possible anyway.
@@ -184,7 +186,7 @@ async def call_api(self, messages: Iterable, **kwargs):
         yield chunk
 
     # Yield final response
-    yield UniResponse(content=full_response, usage=usage_info)
+    yield UniResponse(content=full_response, tool_calls=None, usage=usage_info)
 ```
 
 ### agentic_call_api()

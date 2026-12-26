@@ -273,7 +273,9 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
                 f"{exc.message} The tool result(s) are retried as text so the"
                 " model can choose a different return shape."
             )
-            return await self._model_round_once(repaired, tools, tool_choice)
+            result = await self._model_round_once(repaired, tools, tool_choice)
+            result.metrics.retry_count += 1
+            return result
 
     async def _model_round_once(
         self,
@@ -293,6 +295,7 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
                 tools,
                 tool_choice=tool_choice,
                 preset=self.preset,
+                config=self.config,
                 usage=self.usage,
             )
         response: UniResponse[str, list[ToolCall] | None] | None = None
@@ -637,17 +640,17 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
     ) -> dict[str, Any]:
         """Extract assistant-message fields from the provider response verbatim.
 
-        ``Message`` allows extra fields, so every field (``reasoning_content``,
-        ``reasoning_signature`` and any provider-specific extra) is carried
-        over as-is — nothing is hard-coded here.  ``role``/``content``/
-        ``tool_calls``/``usage``/``metadata`` are excluded because the caller
-        supplies them explicitly (the executed ``tool_calls``, the provider's
-        ``content`` and the fixed ``assistant`` role).
+        Replay reasoning and legacy adapter extras only. Response telemetry,
+        server tools and generated media must never become request fields.
         """
         if response_msg is None:
             return {}
         return response_msg.model_dump(
-            exclude={"role", "content", "tool_calls", "usage", "metadata"},
+            include={
+                "reasoning_content",
+                "reasoning_signature",
+                *(response_msg.model_extra or {}),
+            },
             exclude_none=True,
         )
 
@@ -790,6 +793,7 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
             [REASONING_TOOL, *tools_ctx],
             tool_choice=self._resolve_tool_choice(REASONING_TOOL),
             preset=self.preset,
+            config=self.config,
             usage=self.usage,
         )
         if not tool_response.tool_calls:

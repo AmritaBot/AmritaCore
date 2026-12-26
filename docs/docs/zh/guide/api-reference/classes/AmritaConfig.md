@@ -6,6 +6,7 @@ AmritaConfig 类是 AmritaCore 的中央配置对象。
 
 - `function_config` ([FunctionConfig](FunctionConfig.md))：功能行为配置
 - `llm` ([LLMConfig](LLMConfig.md))：语言模型配置
+- `response`（`ResponseConfig`）：[响应测量及原始响应保留](UniResponse.md)，`collect_metrics=True`，`include_raw_response=False`。
 - `cookie` (`CookieConfig`)：安全配置
 - `builtin` (`BuiltinAgentConfig`)：内置 agent 配置
 

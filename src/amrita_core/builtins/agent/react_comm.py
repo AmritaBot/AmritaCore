@@ -77,7 +77,7 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
 
         - ``_apply_thinking_filter`` (``content_mode="never"``) can strip it;
         - ``content_mode="by-tool"`` validation no longer fails;
-        - the Anthropic adapter can round-trip it into a ``thinking`` block.
+        - a signed native thinking fallback can be replayed by Anthropic.
 
         The paired ``ToolResult`` only carries a placeholder to satisfy the
         OpenAI ToolCall-ToolResult pairing requirement.
@@ -94,6 +94,12 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
                 content=None,
                 tool_calls=[tool_call],
                 reasoning_content=reasoning,
+                # Never attach a thinking signature to ordinary answer text.
+                reasoning_signature=(
+                    reasoning_content.reasoning_signature
+                    if not reasoning_content.content
+                    else None
+                ),
             )
         )
         msg.append(

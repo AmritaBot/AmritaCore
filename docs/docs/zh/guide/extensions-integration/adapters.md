@@ -129,7 +129,7 @@ class MyAdapter(ModelAdapter):
         return "my-provider"
 
     async def call_api(self, messages, **kwargs):
-        # 流式；产出 UniResponse chunk（content / reasoning / usage）。
+        # 先产出增量，最后产出一个完整的 UniResponse。
         ...
 
     async def call_tools(self, messages, tools, tool_choice=None, **kwargs):
@@ -173,15 +173,16 @@ agent = AgentRuntime(
 ### 能力声明：`FeatureFlag`
 
 `features` 是一个 frozen dataclass，描述**协议**（不是模型）能承载什么。网关在
-每次请求前读它，决定这一轮的载荷要原样发、降级，还是直接拒发。默认全为
-`False`——什么都没声明的适配器按「什么都带不了」处理。
+每次请求前读它，决定这一轮的载荷要原样发、降级，还是直接拒发。布尔开关默认关闭，输出默认为纯文本。
 
-| 字段                     | 置 `True` 的含义                                          |
+| 字段                     | 含义 |
 | ------------------------ | --------------------------------------------------------- |
 | `agentic_call`           | 实现了 `agentic_call_api()`，一次请求同时流出文本与工具调用 |
 | `input_multimodal`       | 非文本块可以出现在非 `tool` 消息里（`user` / `system` / `assistant`） |
 | `tool_result_multimodal` | 非文本块可以出现在 `tool` 消息内容里（工具返回）           |
 | `fetch_models`           | 实现了 `fetch_models()`，能列出端点上的模型                |
+| `output_modalities` | 协议能返回的类型，例如 `frozenset({"text", "image"})`。默认仅含 `"text"`。 |
+| `output_multimodal` | 只读属性，`output_modalities` 包含非文本类型时为 `True`。 |
 
 它是 frozen 的，所以子类请**整个对象**赋值，别试图改单个字段：
 
@@ -241,7 +242,7 @@ def get_type() -> str | tuple[str, ...]:
 
 **契约清单**：
 
-- 流式：产出 `UniResponse` chunk，或直接产出 `str` / `MessageContent`
+- 流式：先产出 `str` / `MessageContent` 增量，最后产出一个完整的 [UniResponse](../api-reference/classes/UniResponse.md)。图文混排时按原顺序填充 `output_items`。
 - 推理增量要以 `MessageWithMetadata(content=..., metadata=MessageMetadataPayload(
   type="reasoning_chunk", ...))` 单独产出，调用方才能边到边显示；末尾的
   `UniResponse` 再带上聚合好的 `reasoning_content`

@@ -1,34 +1,30 @@
 # RequestMetadata
 
-`RequestMetadata` captures per-request diagnostic information returned by every adapter call through `UniResponse.metadata`.
+Read `metadata` on a [UniResponse](UniResponse.md) for request identity, provider details and termination state. Unavailable optional fields are `None`.
 
-## Properties
+## Three distinct IDs
 
-- `request_id` (str): Auto-generated unique request ID (UUID4). Defaults to a new UUID if not provided.
-- `original_request_id` (str | None): Original request ID returned by the LLM provider adapter (e.g., OpenAI's `_request_id`, Anthropic's `request_id`). `None` when unavailable.
-- `model` (str): The model used for the request. Defaults to `"__NOT_GIVEN__"` when not available (e.g., streaming before the first chunk).
-- `stop_sequence` (str | None): The stop sequence that terminated generation, if any.
-- `stop_reason` (STOP_REASON | None): Why the generation stopped. One of:
+| Field | Use |
+| --- | --- |
+| `request_id` | Core request identifier. Defaults to a generated UUID. |
+| `original_request_id` | Provider HTTP trace ID for diagnosing API requests. |
+| `response_id` | Provider response object ID such as `resp_…`, `chatcmpl_…` or `msg_…`. `previous_response_id` can link to an earlier response. |
 
-  | Value             | Meaning                    |
-  | ----------------- | -------------------------- |
-  | `"end_turn"`      | Natural completion         |
-  | `"max_tokens"`    | Hit max token limit        |
-  | `"stop_sequence"` | Matched a stop sequence    |
-  | `"tool_use"`      | Model called a tool        |
-  | `"pause_turn"`    | Anthropic pause turn       |
-  | `"refusal"`       | Content filtered / refused |
+## Origin and timing
 
-## Usage
+- `provider` identifies the service; `adapter` identifies the protocol implementation. Several providers can share an adapter. `preset_name` identifies the preset.
+- Compare `requested_model` with the returned `model` (default `"__NOT_GIVEN__"`). Additional optional fields include `model_version`, `system_fingerprint` and `service_tier`.
+- `created_at` and `completed_at` are timestamps. For elapsed client time see `response.metrics`. Check `provider_metadata` for provider-specific extensions.
 
-```python
-from amrita_core.types.response import RequestMetadata
+## Status and termination
 
-# Accessed via UniResponse
-response: UniResponse = ...
-print(response.metadata.model)  # e.g. "gpt-4o"
-print(response.metadata.stop_reason)  # e.g. "end_turn"
-print(response.metadata.original_request_id)  # Provider's request ID
-```
+`status` describes the request; `stop_reason` describes why generation stopped. A completed request can return `tool_use` even though the agent still has work to do. Inspect `raw_stop_reason` and `incomplete_details` for diagnostics: `incomplete` does not always mean a token limit.
 
-> **Note**: `extra="allow"` is configured, so provider-specific fields may appear in addition to the standard ones.
+| `stop_reason` | Meaning |
+| --- | --- |
+| `end_turn`, `stop_sequence` | Natural completion or a matched stop sequence. `stop_sequence` can hold the actual sequence. |
+| `max_tokens`, `context_length` | Generation limit or context window exceeded. |
+| `tool_use`, `pause_turn` | Tool request or paused turn. |
+| `refusal`, `content_filter` | Model refusal or provider filtering. |
+| `malformed_tool_call`, `resource_exhausted` | Invalid tool call or insufficient resources. |
+| `other` | Unrecognized stop reason. |

@@ -76,6 +76,11 @@ class ModelPreset(BaseModel):
     )
     api_key: str = Field(default="", description="Key required to access API")
     protocol: str = Field(default="__main__", description="Protocol adapter type")
+    provider: str | None = Field(
+        default=None,
+        description="Provider identity, independent of wire protocol",
+        exclude_if=lambda value: value is None,
+    )
     rate: RateConfig | None = Field(
         default=None,
         description="Pricing snapshot used for cost accounting (optional)",

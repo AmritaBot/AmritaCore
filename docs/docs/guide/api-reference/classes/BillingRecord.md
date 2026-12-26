@@ -27,6 +27,8 @@ AmritaCore does not compute currency amounts. Consumers derive money from `rate`
 | `request_id`        | `str \| None`                           | `None`        | Provider request id                       |
 | `ts`                | `float`                                 | `time.time()` | Record timestamp                          |
 
+`response_id` identifies the provider response, not the request trace (`request_id`). Optional [usage breakdowns](UniResponse.md) include `reasoning_tokens`, `cache_miss`, `cache_creation_5m`, `cache_creation_1h`, audio, image and prediction tokens, and `server_tool_usage`. Do not add these breakdowns to token totals.
+
 ## Reading Records
 
 ```python

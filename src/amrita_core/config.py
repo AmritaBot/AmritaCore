@@ -225,7 +225,15 @@ class LLMConfig(BaseModel):
         return self
 
 
+class ResponseConfig(BaseModel):
+    """Optional request instrumentation, independent of billing."""
+
+    collect_metrics: bool = True
+    include_raw_response: bool = False
+
+
 class AmritaConfig(BaseModel):
+    response: ResponseConfig = Field(default_factory=ResponseConfig)
     function_config: FunctionConfig = Field(
         default_factory=FunctionConfig,
         description="Function configuration",

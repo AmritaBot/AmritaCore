@@ -833,11 +833,13 @@ async def _post_runner(
     assert mem_ctx.memory is not None, "Memory must be loaded before post-runner"
     assert ab.ability is not None, "Ability must be loaded before post-runner"
     logger.debug("Triggering chat events..")
+    # Completion hooks and memory have a text contract, even on image-only turns.
+    answer = resp.response.content or resp.response.refusal or ""
     chat_event = CompletionEvent(
         input_ctx.user_input,
         wok.context_wrap,
         chat_obj,
-        resp.response.content,
+        answer,
         resp.response.reasoning_content,
     )
     await chat_obj.io_stream._wait_for_continue(SuspendEnum.COMPLE)
@@ -851,11 +853,24 @@ async def _post_runner(
         exception_ignored=chat_obj._raised_exc,
         **chat_obj._hook_kwargs,
     )
-    resp.response.content = chat_event.model_response
-    resp.response.reasoning_content = chat_event.model_reasoning
+    if (answer, resp.response.reasoning_content) != (
+        chat_event.model_response,
+        chat_event.model_reasoning,
+    ):
+        # A hook (including the leak guard) replaced the answer. Never expose
+        # the old text through a second representation such as token logprobs.
+        resp.response.content = chat_event.model_response
+        resp.response.reasoning_content = chat_event.model_reasoning
+        resp.response.reasoning_signature = None
+        resp.response.raw_response = None
+        resp.response.output_items = None
+        resp.response.logprobs = None
+        resp.response.refusal = None
+        resp.response.annotations = None
+        resp.response.citations = None
     wok.context_wrap.append(
         Message[str](
-            content=resp.response.content,
+            content=chat_event.model_response,
             role="assistant",
         )
     )

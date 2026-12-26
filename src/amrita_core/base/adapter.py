@@ -69,6 +69,13 @@ class FeatureFlag:
     fetch_models: bool = field(default=False)
     """Whether ``fetch_models`` is implemented (lists the models a user may pick)."""
 
+    output_modalities: frozenset[str] = frozenset({"text"})
+    """Output media the adapter can decode, not a promise about a model."""
+
+    @property
+    def output_multimodal(self) -> bool:
+        return bool(self.output_modalities - {"text"})
+
 
 _DEFAULT_FEATURES = FeatureFlag()
 

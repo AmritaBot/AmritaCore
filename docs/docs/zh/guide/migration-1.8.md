@@ -54,6 +54,13 @@ await chat.interaction.request_stop("immediate")  # 任意工作流
 - `BaseReActAgentStrategy.drain_peer_input()` 保留为 `drain_inbox()` 的弃用别名。
 - 自行消费反向流的工作流不受影响；Core 只在内置 ReAct 调用点读取它。
 
+## 5. 读取模型响应
+
+- 旧适配器可继续提供 `content` 和 `tool_calls`。图片可能没有附带文字，不要仅凭空文本丢弃回答。按顺序展示图文时使用 [UniResponse.output_items](api-reference/classes/UniResponse.md)。
+- OpenAI Responses 的响应对象 ID 改读 `metadata.response_id`。`metadata.original_request_id` 用于 HTTP 追踪，可能为 `None`。
+- 不要把自然结束当作命中停止序列，也不要把 `content_filter` 当作 `refusal`。诊断时用 `metadata.raw_stop_reason` 查看原始值。
+- 显示生成速度时读取 `response.metrics.tokens_per_second`，缺失时不要显示为零。原始响应默认不保留。
+
 ## 检查清单
 
 - 生产端把 `send_to_producer` 替换为 `chat.interaction.offer`。

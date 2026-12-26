@@ -140,7 +140,7 @@ class MyAdapter(ModelAdapter):
         return "my-provider"
 
     async def call_api(self, messages, **kwargs):
-        # Streaming; yield UniResponse chunks (content / reasoning / usage).
+        # Yield deltas, then one final UniResponse.
         ...
 
     async def call_tools(self, messages, tools, tool_choice=None, **kwargs):
@@ -186,16 +186,17 @@ adapter for the same protocol.
 
 `features` is a frozen dataclass describing what the **protocol** — not the model —
 can carry. The gateway reads it before every request and decides whether this
-turn's payload goes out untouched, gets degraded, or is refused outright. Every
-flag defaults to `False`, so an adapter that declares nothing is treated as able
-to carry nothing.
+turn's payload goes out untouched, gets degraded, or is refused outright.
+Boolean flags default to `False`; output defaults to text only.
 
-| Field                    | What `True` means                                                |
+| Field                    | Meaning |
 | ------------------------ | ---------------------------------------------------------------- |
 | `agentic_call`           | `agentic_call_api()` is implemented (text and tool calls, one request) |
 | `input_multimodal`       | non-text blocks may appear in non-tool messages (`user` / `system` / `assistant`) |
 | `tool_result_multimodal` | non-text blocks may appear in `tool` content (tool results)      |
 | `fetch_models`           | `fetch_models()` is implemented (model catalogue)                |
+| `output_modalities` | Output types the protocol can carry, e.g. `frozenset({"text", "image"})`. Defaults to text only. |
+| `output_multimodal` | Read-only property: `True` when `output_modalities` contains a non-text type. |
 
 It is frozen, so assign the **whole object** in a subclass rather than mutating a
 field:
@@ -265,7 +266,7 @@ def get_type() -> str | tuple[str, ...]:
 
 **Contract checklist**:
 
-- Streaming: yield `UniResponse` chunks, or bare `str` / `MessageContent`
+- Streaming: yield `str` / `MessageContent` deltas, then one final [UniResponse](../api-reference/classes/UniResponse.md). Preserve mixed text and images in `output_items` order.
 - Reasoning deltas go out as `MessageWithMetadata(content=...,
   metadata=MessageMetadataPayload(type="reasoning_chunk", ...))` so consumers see
   them live; the trailing `UniResponse` then carries the assembled
