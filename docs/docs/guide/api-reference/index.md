@@ -128,6 +128,8 @@ agent = create_agent(
 | Class                                         | Description                                             |
 | --------------------------------------------- | ------------------------------------------------------- |
 | [Message](classes/Message.md)                 | A single message in the conversation                    |
+| [UniResponse](classes/UniResponse.md)         | Mixed output, token usage and performance metrics |
+| [RequestMetadata](classes/RequestMetadata.md) | Request and response IDs, stop reasons and status |
 | [SendMessageWrap](classes/SendMessageWrap.md) | Iterable wrapper for the message list sent to the model |
 | [MemoryModel](classes/MemoryModel.md)         | Stores conversation history                             |
 | [ModelPreset](classes/ModelPreset.md)         | Complete configuration for a specific model             |

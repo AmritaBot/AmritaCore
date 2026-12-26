@@ -62,9 +62,35 @@ class BillingRecord(BaseModel):
         default=None, description="Tokens spent creating cache entries"
     )
 
+    # Breakdowns of reported usage, not additional tokens to bill.
+    cache_miss: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    cache_creation_5m: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    cache_creation_1h: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    reasoning_tokens: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    audio_input_tokens: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    audio_output_tokens: int | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    image_input_tokens: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    image_output_tokens: int | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    accepted_prediction_tokens: int | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    rejected_prediction_tokens: int | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    server_tool_usage: dict[str, int] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+
     session_id: str = Field(default="", description="Owning session id")
     stream_id: str = Field(default="", description="Owning run id")
     request_id: str | None = Field(default=None, description="Provider request id")
+    response_id: str | None = Field(
+        default=None, description="Provider response id", exclude_if=lambda v: v is None
+    )
     ts: float = Field(default_factory=time.time, description="Record timestamp")
 
 

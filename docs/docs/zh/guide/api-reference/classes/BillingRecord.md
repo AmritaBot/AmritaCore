@@ -27,6 +27,8 @@ AmritaCore 不计算货币金额。消费方依据 `rate` 与 token 计数自行
 | `request_id`        | `str \| None`                           | `None`        | provider 请求 id            |
 | `ts`                | `float`                                 | `time.time()` | 记录时间戳                  |
 
+`response_id` 是供应商响应对象 ID，与请求追踪用的 `request_id` 不同。可选的[单次响应用量](UniResponse.md)明细包括 `reasoning_tokens`、`cache_miss`、`cache_creation_5m`、`cache_creation_1h`、音频、图片、预测 token 及 `server_tool_usage`。这些分项不可直接叠加到 token 总数。
+
 ## 读取记录
 
 ```python

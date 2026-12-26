@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncGenerator, Iterable, Sequence
-from typing import Any, Literal, cast
+from contextlib import aclosing
+from typing import Any, Literal, cast, get_args
 
 import openai
 from amrita_sense.logging import debug_log
 from typing_extensions import override
 
+from amrita_core.adapters._response import collect_response, enrich, observe
 from amrita_core.base.adapter import (
     AGENTIC_RETURNING,
     COMPLETION_RETURNING,
@@ -37,6 +39,7 @@ from amrita_core.exceptions import (
     AdapterResponseError,
     normalize_adapter_errors,
 )
+from amrita_core.metrics import mark_output
 from amrita_core.tools.models import ToolChoice, ToolFunctionSchema
 from amrita_core.types import (
     EmbeddingChunk,
@@ -49,7 +52,25 @@ from amrita_core.types import (
     UniResponseUsage,
 )
 from amrita_core.types.preset import resolve_max_output
-from amrita_core.types.response import STOP_REASON, RequestMetadata
+from amrita_core.types.response import (
+    STOP_REASON,
+    Annotation,
+    Citation,
+    ImageOutput,
+    ReasoningOutput,
+    RefusalOutput,
+    RequestMetadata,
+    ResponseItem,
+    ResponseLogProbs,
+    ResponseSafety,
+    ResponseStatus,
+    ServerToolCallOutput,
+    ServerToolResultOutput,
+    TextOutput,
+    TokenLogprob,
+    ToolCallOutput,
+    UnknownOutput,
+)
 from amrita_core.types.tool import block_label_of_type, degraded_block_note
 from amrita_core.utils import model_dump
 
@@ -215,7 +236,9 @@ def _to_input_items(messages: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return items
 
 
-def _to_tools(tools: Sequence[ToolFunctionSchema]) -> list[dict[str, Any]]:
+def _to_tools(
+    tools: Sequence[ToolFunctionSchema | dict[str, Any]],
+) -> list[dict[str, Any]]:
     """Flatten the internal tool schema into the Responses tool shape.
 
     Responses keeps ``name`` / ``parameters`` at the top level of the tool
@@ -224,6 +247,21 @@ def _to_tools(tools: Sequence[ToolFunctionSchema]) -> list[dict[str, Any]]:
     """
     converted: list[dict[str, Any]] = []
     for tool in tools:
+        if isinstance(tool, dict):
+            # Explicit Responses-native hosted tools do not have a function schema.
+            if tool.get("type") not in (
+                "image_generation",
+                "web_search",
+                "web_search_preview",
+                "file_search",
+                "code_interpreter",
+                "mcp",
+            ):
+                raise ValueError(
+                    "Expected a hosted Responses tool or ToolFunctionSchema"
+                )
+            converted.append(dict(tool))
+            continue
         function = tool.function
         converted.append(
             {
@@ -248,82 +286,366 @@ def _to_tool_choice(choice: ToolChoice | None) -> Any:
     raise ValueError(f"Invalid tool choice: {choice!r}")
 
 
+def _fields(value: Any) -> dict[str, Any]:
+    """Unwrap SDK models and compatible endpoints returning plain objects."""
+    if value is None:
+        return {}
+    if isinstance(value, dict):
+        return value
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json", exclude_none=True)
+    return {k: v for k, v in vars(value).items() if not k.startswith("_")}
+
+
 def _usage(usage: Any) -> UniResponseUsage | None:
-    """Map ``ResponseUsage`` onto the framework's usage model."""
     if usage is None:
         return None
-    details = getattr(usage, "input_tokens_details", None)
+    raw = _fields(usage)
+    inputs = _fields(raw.get("input_tokens_details"))
+    outputs = _fields(raw.get("output_tokens_details"))
+    prompt, completion = raw.get("input_tokens"), raw.get("output_tokens")
+    total = raw.get("total_tokens")
+    if total is None and prompt is not None and completion is not None:
+        total = prompt + completion
     return UniResponseUsage(
-        prompt_tokens=getattr(usage, "input_tokens", 0) or 0,
-        completion_tokens=getattr(usage, "output_tokens", 0) or 0,
-        total_tokens=getattr(usage, "total_tokens", 0) or 0,
-        cache_hit=getattr(details, "cached_tokens", None),
+        prompt_tokens=prompt,
+        completion_tokens=completion,
+        total_tokens=total,
+        cache_hit=inputs.get("cached_tokens"),
+        cache_miss=inputs.get("cache_miss_tokens"),
+        reasoning_tokens=outputs.get("reasoning_tokens"),
+        audio_input_tokens=inputs.get("audio_tokens"),
+        audio_output_tokens=outputs.get("audio_tokens"),
+        image_input_tokens=inputs.get("image_tokens"),
+        image_output_tokens=outputs.get("image_tokens"),
+        accepted_prediction_tokens=outputs.get("accepted_prediction_tokens"),
+        rejected_prediction_tokens=outputs.get("rejected_prediction_tokens"),
+        server_tool_usage=raw.get("server_tool_usage"),
+        details={"input_tokens_details": inputs, "output_tokens_details": outputs},
     )
 
 
-def _metadata(response: Any, has_tool_calls: bool) -> RequestMetadata:
-    """Build request metadata; the response id is the only request id exposed."""
+def _metadata(
+    response: Any,
+    items: list[ResponseItem],
+    preset: ModelPreset,
+    request_id: str | None,
+) -> RequestMetadata:
     status = getattr(response, "status", None)
-    stop_reason: STOP_REASON = (
-        "max_tokens"
-        if status == "incomplete"
-        else ("tool_use" if has_tool_calls else "stop_sequence")
-    )
+    incomplete = _fields(getattr(response, "incomplete_details", None))
+    raw_reason = incomplete.get("reason") or getattr(response, "finish_reason", None)
+    reason: STOP_REASON | None = None
+    if raw_reason in ("max_output_tokens", "max_tokens", "length"):
+        reason = "max_tokens"
+    elif raw_reason == "content_filter":
+        reason = "content_filter"
+    elif status == "incomplete":
+        reason = "other" if raw_reason else None
+    elif any(isinstance(item, ToolCallOutput) for item in items):
+        reason = "tool_use"
+    elif any(isinstance(item, RefusalOutput) for item in items):
+        reason = "refusal"
+    elif raw_reason and raw_reason not in ("stop", "end_turn"):
+        reason = "other"
+    elif status == "completed" or raw_reason:
+        reason = "end_turn"
     return RequestMetadata(
-        model=getattr(response, "model", "__NOT_GIVEN__"),
-        original_request_id=getattr(response, "id", None),
-        stop_sequence=None,
-        stop_reason=stop_reason,
+        model=getattr(response, "model", None) or preset.model,
+        requested_model=preset.model,
+        adapter="openai-responses",
+        preset_name=preset.name,
+        provider=getattr(response, "provider", None) or preset.provider,
+        model_version=getattr(response, "model_version", None),
+        original_request_id=request_id or getattr(response, "_request_id", None),
+        response_id=getattr(response, "id", None),
+        previous_response_id=getattr(response, "previous_response_id", None),
+        service_tier=getattr(response, "service_tier", None),
+        system_fingerprint=getattr(response, "system_fingerprint", None),
+        created_at=getattr(response, "created_at", None),
+        completed_at=getattr(response, "completed_at", None),
+        status=status
+        if status in get_args(ResponseStatus)
+        else ("other" if status else None),
+        stop_reason=reason,
+        raw_stop_reason=raw_reason,
+        incomplete_details=incomplete or None,
+        provider_metadata=_fields(getattr(response, "metadata", None)),
     )
+
+
+def _text_output(part: dict[str, Any], item_id: str | None) -> TextOutput:
+    citations: list[Citation] = []
+    annotations: list[Annotation] = []
+    for value in part.get("annotations") or []:
+        data = _fields(value)
+        kind = data.get("type", "unknown")
+        start, end = data.get("start_index"), data.get("end_index")
+        annotations.append(
+            Annotation(type=kind, start_index=start, end_index=end, metadata=data)
+        )
+        if kind.endswith("_citation"):
+            citations.append(
+                Citation(
+                    type=kind,
+                    start_index=start,
+                    end_index=end,
+                    title=data.get("title") or data.get("filename"),
+                    url=data.get("url"),
+                    file_id=data.get("file_id"),
+                    metadata=data,
+                )
+            )
+    return TextOutput(
+        id=item_id,
+        text=part.get("text") or "",
+        citations=citations or None,
+        annotations=annotations or None,
+    )
+
+
+def _image(data: dict[str, Any]) -> ImageOutput:
+    fmt = data.get("output_format")
+    width, _, height = (data.get("size") or "").partition("x")
+    return ImageOutput(
+        id=data.get("id"),
+        data=data["result"],
+        mime_type=("image/svg+xml" if fmt == "svg" else f"image/{fmt}")
+        if fmt
+        else None,
+        width=int(width) if width.isdecimal() else None,
+        height=int(height) if height.isdecimal() else None,
+        revised_prompt=data.get("revised_prompt"),
+        metadata={
+            key: data[key]
+            for key in ("status", "background", "quality", "action")
+            if key in data
+        },
+    )
+
+
+_SERVER_TOOLS = {
+    "web_search_call",
+    "file_search_call",
+    "code_interpreter_call",
+    "mcp_call",
+    "mcp_list_tools",
+    "tool_search_call",
+    "image_generation_call",
+}
+
+
+def _output_items(
+    output: Iterable[Any],
+) -> tuple[list[ResponseItem], list[TokenLogprob]]:
+    """Keep wire order. Only function_call items are executable by Core."""
+    items: list[ResponseItem] = []
+    logprobs: list[TokenLogprob] = []
+    for item in output:
+        data = _fields(item)
+        kind, item_id = data.get("type", "unknown"), data.get("id")
+        if kind == "message":
+            for value in data.get("content") or []:
+                part = _fields(value)
+                part_type = part.get("type", "unknown")
+                if part_type == "output_text":
+                    items.append(_text_output(part, item_id))
+                    logprobs.extend(
+                        TokenLogprob.model_validate(_fields(p))
+                        for p in part.get("logprobs") or []
+                    )
+                elif part_type == "refusal":
+                    items.append(
+                        RefusalOutput(id=item_id, text=part.get("refusal") or "")
+                    )
+                else:
+                    items.append(
+                        UnknownOutput(id=item_id, original_type=part_type, data=part)
+                    )
+        elif kind == "function_call":
+            call = ToolCall(
+                id=data.get("call_id") or item_id or f"call_{len(items)}",
+                type="function",
+                function=Function(
+                    name=data.get("name") or "", arguments=data.get("arguments") or "{}"
+                ),
+            )
+            items.append(ToolCallOutput(id=item_id, tool_call=call))
+        elif kind == "reasoning":
+            text = "".join(
+                _fields(p).get("text") or "" for p in data.get("content") or []
+            )
+            summary = "".join(
+                _fields(p).get("text") or "" for p in data.get("summary") or []
+            )
+            items.append(
+                ReasoningOutput(
+                    id=item_id,
+                    text=text or None,
+                    summary=summary or None,
+                    encrypted_content=data.get("encrypted_content"),
+                )
+            )
+        elif kind == "image_generation_call" and data.get("result"):
+            items.append(_image(data))
+        elif kind in _SERVER_TOOLS:
+            call_id = data.get("call_id") or item_id or f"server_{len(items)}"
+            name = data.get("name") or kind
+            arguments = data.get("arguments") or data.get("action") or data.get("code")
+            if "queries" in data:
+                arguments = {"queries": data["queries"]}
+            items.append(
+                ServerToolCallOutput(
+                    id=item_id,
+                    call_id=call_id,
+                    name=name,
+                    status=data.get("status"),
+                    arguments=arguments,
+                    metadata={"type": kind},
+                )
+            )
+            items.extend(
+                ServerToolResultOutput(
+                    call_id=call_id,
+                    name=name,
+                    result=data[key],
+                    status=data.get("status"),
+                    metadata={"type": key},
+                )
+                for key in ("output", "outputs", "results", "tools", "error")
+                if data.get(key) is not None
+            )
+        else:
+            items.append(UnknownOutput(id=item_id, original_type=kind, data=data))
+    return items, logprobs
+
+
+def _replay(items: list[ResponseItem]) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": item.id or "",
+            "encrypted_content": item.encrypted_content,
+            "text": item.text or item.summary or "",
+        }
+        for item in items
+        if isinstance(item, ReasoningOutput)
+    ]
 
 
 def _parse_output(
     output: Iterable[Any],
 ) -> tuple[str, str, list[ToolCall], list[dict[str, Any]]]:
-    """Read text, reasoning, tool calls and reasoning items out of ``output``."""
-    text_parts: list[str] = []
-    reasoning_parts: list[str] = []
-    tool_calls: list[ToolCall] = []
-    reasoning_items: list[dict[str, Any]] = []
-    for item in output:
-        item_type = getattr(item, "type", None)
-        if item_type == "message":
-            for part in getattr(item, "content", None) or []:
-                part_type = getattr(part, "type", None)
-                if part_type == "output_text":
-                    text_parts.append(getattr(part, "text", "") or "")
-                elif part_type == "refusal":
-                    text_parts.append(getattr(part, "refusal", "") or "")
-        elif item_type == "function_call":
-            tool_calls.append(
-                ToolCall(
-                    id=getattr(item, "call_id", "") or "",
-                    type="function",
-                    function=Function(
-                        name=getattr(item, "name", "") or "",
-                        arguments=getattr(item, "arguments", "") or "{}",
-                    ),
+    """Compatibility view of the ordered response."""
+    items, _ = _output_items(output)
+    projection = UniResponse(content=None, tool_calls=None, output_items=items)
+    return (
+        projection.content or "",
+        projection.reasoning_content or "",
+        projection.tool_calls or [],
+        _replay(items),
+    )
+
+
+def _final_response(
+    response: Any,
+    output: Iterable[Any],
+    preset: ModelPreset,
+    *,
+    stream: bool,
+    request_id: str | None = None,
+    legacy: bool = False,
+) -> UniResponse:
+    items, logprobs = _output_items(output)
+    meta = _metadata(response, items, preset, request_id)
+    result: UniResponse = UniResponse(
+        content=None,
+        tool_calls=None,
+        output_items=items,
+        reasoning_signature=_reasoning_signature(_replay(items)),
+        usage=_usage(getattr(response, "usage", None)),
+        metadata=meta,
+        logprobs=ResponseLogProbs(content=logprobs) if logprobs else None,
+        safety=ResponseSafety(blocked=True, block_reason=meta.raw_stop_reason)
+        if meta.stop_reason == "content_filter"
+        else None,
+    )
+    if not legacy and result.content is None:
+        result.content = ""
+    return enrich(result, response, stream=stream)
+
+
+class _StreamOutput:
+    """Assemble deltas when a compatible endpoint omits the terminal snapshot."""
+
+    def __init__(self) -> None:
+        self.slots: dict[int, dict[str, Any]] = {}
+        self.indices: dict[str, int] = {}
+
+    def feed(self, event: Any) -> None:
+        event_type = event.type
+        snapshot = _fields(getattr(event, "item", None))
+        item_id = snapshot.get("id") or getattr(event, "item_id", None)
+        index = getattr(event, "output_index", None)
+        if index is None:
+            # Some compatible endpoints omit both the item id and index on text deltas.
+            key = item_id or event_type
+            index = self.indices.setdefault(key, len(self.slots))
+        elif item_id:
+            self.indices[item_id] = index
+        if event_type in ("response.output_item.added", "response.output_item.done"):
+            if snapshot.get("type") == "image_generation_call" and snapshot.get(
+                "result"
+            ):
+                mark_output()
+            self.slots[index] = snapshot
+            return
+        if event_type == "response.image_generation_call.partial_image":
+            if image := getattr(event, "partial_image_b64", None):
+                mark_output()
+                slot = self.slots.setdefault(
+                    index, {"type": "image_generation_call", "id": item_id}
                 )
-            )
-        elif item_type == "reasoning":
-            text = "".join(
-                getattr(part, "text", "") or ""
-                for part in getattr(item, "content", None) or []
-            )
-            if not text:
-                text = "".join(
-                    getattr(summary, "text", "") or ""
-                    for summary in getattr(item, "summary", None) or []
+                slot.update(
+                    result=image,
+                    output_format=getattr(event, "output_format", None),
+                    size=getattr(event, "size", None),
                 )
-            reasoning_parts.append(text)
-            reasoning_items.append(
-                {
-                    "id": getattr(item, "id", "") or "",
-                    "encrypted_content": getattr(item, "encrypted_content", None),
-                    "text": text,
-                }
+            return
+        delta = getattr(event, "delta", None)
+        if not delta:
+            return
+        mark_output()
+        if event_type == "response.function_call_arguments.delta":
+            slot = self.slots.setdefault(
+                index, {"type": "function_call", "id": item_id}
             )
-    return "".join(text_parts), "".join(reasoning_parts), tool_calls, reasoning_items
+            slot["arguments"] = (slot.get("arguments") or "") + delta
+        elif event_type in (
+            "response.reasoning_summary_text.delta",
+            "response.reasoning_text.delta",
+        ):
+            slot = self.slots.setdefault(index, {"type": "reasoning", "id": item_id})
+            key = "summary" if "summary" in event_type else "content"
+            if not slot.get(key):
+                slot[key] = [{"text": ""}]
+            slot[key][-1]["text"] += delta
+        elif event_type in ("response.output_text.delta", "response.refusal.delta"):
+            slot = self.slots.setdefault(index, {"type": "message", "id": item_id})
+            parts = slot.setdefault("content", [])
+            position = getattr(event, "content_index", 0)
+            refusal = event_type == "response.refusal.delta"
+            while len(parts) <= position:
+                parts.append({"type": "refusal" if refusal else "output_text"})
+            part = parts[position]
+            key = "refusal" if refusal else "text"
+            part[key] = (part.get(key) or "") + delta
+            if probs := getattr(event, "logprobs", None):
+                part.setdefault("logprobs", []).extend(probs)
+
+    def output(self, response: Any) -> Iterable[Any]:
+        # A terminal snapshot is authoritative, never append it to previously emitted items.
+        return getattr(response, "output", None) or [
+            self.slots[i] for i in sorted(self.slots)
+        ]
 
 
 class OpenAIResponsesAdapter(ModelAdapter):
@@ -341,6 +663,7 @@ class OpenAIResponsesAdapter(ModelAdapter):
         input_multimodal=True,
         tool_result_multimodal=True,
         fetch_models=True,
+        output_modalities=frozenset({"text", "image"}),
     )
 
     def _client(self) -> openai.AsyncOpenAI:
@@ -403,6 +726,7 @@ class OpenAIResponsesAdapter(ModelAdapter):
 
     @override
     @normalize_adapter_errors("openai-responses")
+    @collect_response
     async def call_api(
         self,
         messages: Iterable,
@@ -410,11 +734,13 @@ class OpenAIResponsesAdapter(ModelAdapter):
         **kwargs: Any,
     ) -> AsyncGenerator[COMPLETION_RETURNING, None]:
         """Plain text generation; the Responses API has no stop-sequence field."""
-        async for chunk in self._generate(messages, tools=None, **kwargs):
-            yield cast(COMPLETION_RETURNING, chunk)
+        async with aclosing(self._generate(messages, **kwargs)) as source:
+            async for chunk in source:
+                yield cast(COMPLETION_RETURNING, chunk)
 
     @override
     @normalize_adapter_errors("openai-responses")
+    @collect_response
     async def agentic_call_api(
         self,
         messages: Iterable,
@@ -424,13 +750,15 @@ class OpenAIResponsesAdapter(ModelAdapter):
         **kwargs: Any,
     ) -> AsyncGenerator[AGENTIC_RETURNING, None]:
         """Stream text and assemble tool calls from the same request."""
-        async for chunk in self._generate(
-            messages, tools=tools, tool_choice=tool_choice, **kwargs
-        ):
-            yield chunk
+        async with aclosing(
+            self._generate(messages, tools=tools, tool_choice=tool_choice, **kwargs)
+        ) as source:
+            async for chunk in source:
+                yield chunk
 
     @override
     @normalize_adapter_errors("openai-responses")
+    @collect_response
     async def call_tools(
         self,
         messages: Iterable,
@@ -444,14 +772,8 @@ class OpenAIResponsesAdapter(ModelAdapter):
             messages, tools, tool_choice, stream=False, **kwargs
         )
         response = await client.responses.create(**request)
-        text, _, tool_calls, _ = _parse_output(response.output)
-        return UniResponse(
-            role="assistant",
-            # A tool-calling turn may also speak; keep its output_text.
-            content=text or None,
-            tool_calls=tool_calls or None,
-            usage=_usage(getattr(response, "usage", None)),
-            metadata=_metadata(response, bool(tool_calls)),
+        return _final_response(
+            response, response.output, self.preset, stream=False, legacy=True
         )
 
     @override
@@ -479,143 +801,60 @@ class OpenAIResponsesAdapter(ModelAdapter):
             messages, tools, tool_choice, stream=stream, **kwargs
         )
 
-        text = ""
-        reasoning = ""
-        usage: UniResponseUsage | None = None
-        meta: RequestMetadata | None = None
-        # output item id -> call slot; arguments arrive in fragments keyed by item id
-        pending: dict[str, dict[str, Any]] = {}
-        # reasoning items must be replayed verbatim on the next turn
-        reasoning_items: list[dict[str, Any]] = []
-
+        raw = await client.responses.create(**request)
         if stream:
-            stream_resp = await client.responses.create(**request)
-            async with stream_resp:
-                async for event in stream_resp:
-                    event_type = getattr(event, "type", "")
-                    if event_type == "response.output_text.delta":
-                        delta = getattr(event, "delta", "") or ""
-                        text += delta
+            state = _StreamOutput()
+            response = None
+            async with raw:
+                headers = getattr(getattr(raw, "response", None), "headers", {})
+                async for event in raw:
+                    observe(event)
+                    kind = event.type
+                    if kind in ("response.failed", "error"):
+                        error = getattr(
+                            getattr(event, "response", None), "error", None
+                        ) or getattr(event, "message", None)
+                        raise AdapterResponseError(
+                            f"Responses API reported a failure: {error}"
+                        )
+                    if kind in ("response.completed", "response.incomplete"):
+                        response = event.response
+                        continue
+                    state.feed(event)
+                    delta = getattr(event, "delta", None)
+                    if delta and kind == "response.output_text.delta":
                         debug_log(delta)
                         yield delta
-                    elif event_type in (
+                    elif delta and kind in (
                         "response.reasoning_summary_text.delta",
                         "response.reasoning_text.delta",
                     ):
-                        delta = getattr(event, "delta", "") or ""
-                        reasoning += delta
                         yield MessageWithMetadata(
                             content=delta,
                             metadata=MessageMetadataPayload(
                                 type="reasoning_chunk", extra_type="cot_chunk"
                             ),
                         )
-                    elif event_type == "response.output_item.added":
-                        item = getattr(event, "item", None)
-                        if getattr(item, "type", None) == "function_call":
-                            item_id = getattr(item, "id", "") or getattr(
-                                item, "call_id", ""
-                            )
-                            pending[item_id] = {
-                                "id": getattr(item, "call_id", None) or item_id,
-                                "type": "function",
-                                "function": {
-                                    "name": getattr(item, "name", "") or "",
-                                    "arguments": getattr(item, "arguments", "") or "",
-                                },
-                            }
-                    elif event_type == "response.function_call_arguments.delta":
-                        slot = pending.get(getattr(event, "item_id", ""))
-                        if slot is not None:
-                            slot["function"]["arguments"] += (
-                                getattr(event, "delta", "") or ""
-                            )
-                    elif event_type == "response.output_item.done":
-                        item = getattr(event, "item", None)
-                        if getattr(item, "type", None) == "reasoning":
-                            item_text = "".join(
-                                getattr(part, "text", "") or ""
-                                for part in getattr(item, "content", None) or []
-                            )
-                            reasoning_items.append(
-                                {
-                                    "id": getattr(item, "id", "") or "",
-                                    "encrypted_content": getattr(
-                                        item, "encrypted_content", None
-                                    ),
-                                    "text": item_text or reasoning,
-                                }
-                            )
-                        elif getattr(item, "type", None) == "function_call":
-                            item_id = getattr(item, "id", "") or getattr(
-                                item, "call_id", ""
-                            )
-                            slot = pending.setdefault(
-                                item_id,
-                                {
-                                    "id": getattr(item, "call_id", None) or item_id,
-                                    "type": "function",
-                                    "function": {"name": "", "arguments": ""},
-                                },
-                            )
-                            slot["id"] = getattr(item, "call_id", None) or slot["id"]
-                            if name := getattr(item, "name", None):
-                                slot["function"]["name"] = name
-                            if arguments := getattr(item, "arguments", None):
-                                # Trust the done event's full arguments over the fragments.
-                                slot["function"]["arguments"] = arguments
-                    elif event_type in ("response.completed", "response.incomplete"):
-                        response = getattr(event, "response", None)
-                        usage = _usage(getattr(response, "usage", None))
-                        if not pending:
-                            _, _, calls, parsed_items = _parse_output(
-                                getattr(response, "output", None) or []
-                            )
-                            reasoning_items.extend(parsed_items)
-                            for call in calls:
-                                pending[call.id] = call.model_dump()
-                        meta = _metadata(response, bool(pending))
-                    elif event_type in ("response.failed", "error"):
-                        response = getattr(event, "response", None)
-                        error = getattr(response, "error", None) or getattr(
-                            event, "message", None
-                        )
-                        raise AdapterResponseError(
-                            f"Responses API reported a failure: {error}"
-                        )
+            yield _final_response(
+                response,
+                state.output(response),
+                preset,
+                stream=True,
+                request_id=headers.get("x-request-id"),
+            )
         else:
-            response = await client.responses.create(**request)
-            text, reasoning, calls, reasoning_items = _parse_output(response.output)
-            if reasoning:
+            final = _final_response(raw, raw.output, preset, stream=False)
+            if final.reasoning_content:
                 yield MessageWithMetadata(
-                    content=reasoning,
+                    content=final.reasoning_content,
                     metadata=MessageMetadataPayload(
                         type="reasoning_chunk", extra_type="cot_chunk"
                     ),
                 )
-            if text:
-                debug_log(text)
-                yield text
-            for call in calls:
-                pending[call.id] = call.model_dump()
-            usage = _usage(getattr(response, "usage", None))
-            meta = _metadata(response, bool(pending))
-
-        tool_calls: list[ToolCall] = []
-        for slot in pending.values():
-            if not slot.get("id"):
-                slot["id"] = f"call_{len(tool_calls)}"
-            tool_calls.append(ToolCall.model_validate(slot))
-
-        yield UniResponse(
-            role="assistant",
-            content=text,
-            usage=usage,
-            tool_calls=cast(list[ToolCall], tool_calls) or None,
-            reasoning_content=reasoning or None,
-            reasoning_signature=_reasoning_signature(reasoning_items),
-            metadata=meta or RequestMetadata(model=preset.model),
-        )
+            if final.content:
+                debug_log(final.content)
+                yield final.content
+            yield final
 
     @classmethod
     @normalize_adapter_errors("openai-responses")

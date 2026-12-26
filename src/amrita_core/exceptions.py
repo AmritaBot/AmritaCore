@@ -15,6 +15,7 @@ import functools
 import inspect
 import re
 from collections.abc import AsyncGenerator, Callable
+from contextlib import aclosing
 from typing import Any, Literal
 
 
@@ -239,8 +240,9 @@ def normalize_adapter_errors(
                 *args: Any, **kwargs: Any
             ) -> AsyncGenerator[Any, None]:
                 try:
-                    async for item in func(*args, **kwargs):
-                        yield item
+                    async with aclosing(func(*args, **kwargs)) as stream:
+                        async for item in stream:
+                            yield item
                 except AdapterError:
                     raise
                 except Exception as exc:

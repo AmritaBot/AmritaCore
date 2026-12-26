@@ -1,31 +1,30 @@
 # RequestMetadata
 
-`RequestMetadata` 捕获每次适配器调用返回的请求诊断信息，通过 `UniResponse.metadata` 访问。
+从 [UniResponse](UniResponse.md) 的 `metadata` 读取请求身份、供应商信息和停止状态。缺失的可选字段为 `None`。
 
-## 属性
+## 三种 ID
 
-- `request_id` (str)：自动生成的唯一请求 ID（UUID4）
-- `original_request_id` (str | None)：LLM 提供商适配器返回的原始请求 ID
-- `model` (str)：请求使用的模型。默认 `"__NOT_GIVEN__"`
-- `stop_sequence` (str | None)：终止生成的停止序列
-- `stop_reason` (STOP_REASON | None)：生成停止的原因：
+| 字段 | 使用场景 |
+| --- | --- |
+| `request_id` | Core 内部请求 ID，默认生成 UUID。 |
+| `original_request_id` | 供应商 HTTP 请求追踪 ID，排查 API 问题时使用。 |
+| `response_id` | 供应商响应对象 ID，如 `resp_…`、`chatcmpl_…` 或 `msg_…`。`previous_response_id` 可关联前一个响应。 |
 
-  | 值                | 含义                |
-  | ----------------- | ------------------- |
-  | `"end_turn"`      | 自然完成            |
-  | `"max_tokens"`    | 达到最大 token 限制 |
-  | `"stop_sequence"` | 匹配停止序列        |
-  | `"tool_use"`      | 模型调用了工具      |
-  | `"pause_turn"`    | Anthropic 暂停回合  |
-  | `"refusal"`       | 内容被过滤/拒绝     |
+## 来源与时间
 
-## 使用
+- `provider` 是供应商，`adapter` 是协议适配器。多个供应商可以共用同一适配器。`preset_name` 标识使用的预设。
+- `requested_model` 是请求指定的模型，`model` 是返回的模型（缺省为 `"__NOT_GIVEN__"`）。其他可选信息包括 `model_version`、`system_fingerprint` 和 `service_tier`。
+- `created_at`、`completed_at` 是时间戳。客户端耗时请读取 `response.metrics`。其他供应商特有字段见 `provider_metadata`。
 
-```python
-from amrita_core.types.response import RequestMetadata
+## 状态与停止原因
 
-# 通过 UniResponse 访问
-response: UniResponse = ...
-print(response.metadata.model)  # 例如 "gpt-4o"
-print(response.metadata.stop_reason)  # 例如 "end_turn"
-```
+`status` 说明请求状态，`stop_reason` 说明停止生成的原因。例如，已完成的请求可以返回 `tool_use`，此时 Agent 仍需继续执行。诊断时查看 `raw_stop_reason` 和 `incomplete_details`，不要把所有 `incomplete` 都当作超出 token 上限。
+
+| `stop_reason` | 含义 |
+| --- | --- |
+| `end_turn`、`stop_sequence` | 自然结束或命中停止序列。实际序列可见 `stop_sequence`。 |
+| `max_tokens`、`context_length` | 达到生成上限或超出上下文窗口。 |
+| `tool_use`、`pause_turn` | 工具调用或暂停回合。 |
+| `refusal`、`content_filter` | 模型拒答或供应商过滤。 |
+| `malformed_tool_call`、`resource_exhausted` | 工具调用格式错误或资源不足。 |
+| `other` | 未识别的停止原因。 |

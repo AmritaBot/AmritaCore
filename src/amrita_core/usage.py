@@ -18,6 +18,22 @@ from amrita_core.base.backend import BillingBackend
 from amrita_core.types.billing import BillingRecord, RateConfig
 from amrita_core.types.response import UniResponseUsage
 
+# Only persist normalized counters, never arbitrary provider details.
+_TOKEN_BREAKDOWNS = (
+    "cache_hit",
+    "cache_creation",
+    "cache_miss",
+    "cache_creation_5m",
+    "cache_creation_1h",
+    "reasoning_tokens",
+    "audio_input_tokens",
+    "audio_output_tokens",
+    "image_input_tokens",
+    "image_output_tokens",
+    "accepted_prediction_tokens",
+    "rejected_prediction_tokens",
+)
+
 
 class SessionUsageProxy:
     """Handle to one run's billing ledger.
@@ -58,6 +74,7 @@ class SessionUsageProxy:
         preset_name: str | None = None,
         rate: RateConfig | None = None,
         request_id: str | None = None,
+        response_id: str | None = None,
     ) -> None:
         """Append one provider usage sample to the run ledger."""
         if usage is None:
@@ -70,12 +87,13 @@ class SessionUsageProxy:
                 prompt_tokens=usage.prompt_tokens or 0,
                 completion_tokens=usage.completion_tokens or 0,
                 total_tokens=usage.total_tokens or 0,
-                cache_hit=usage.cache_hit,
-                cache_creation=usage.cache_creation,
+                server_tool_usage=getattr(usage, "server_tool_usage", None),
                 session_id=self.session_id,
                 stream_id=self.stream_id,
                 request_id=request_id,
+                response_id=response_id,
                 ts=time.time(),
+                **{key: getattr(usage, key, None) for key in _TOKEN_BREAKDOWNS},
             )
         )
 
@@ -86,16 +104,31 @@ class SessionUsageProxy:
 
     @property
     def extra_total(self) -> UniResponseUsage[int]:
-        """Derived sum over every record in the run."""
+        """Sum reported counts independently, leaving unreported breakdowns unset."""
         prompt = completion = total = 0
+        breakdowns: dict[str, int] = {}
+        tools: dict[str, int] | None = None
         for record in self._records:
             prompt += record.prompt_tokens
             completion += record.completion_tokens
             total += record.total_tokens
-        return UniResponseUsage(
-            prompt_tokens=prompt,
-            completion_tokens=completion,
-            total_tokens=total,
+            for key in _TOKEN_BREAKDOWNS:
+                value = getattr(record, key)
+                if value is not None:
+                    breakdowns[key] = breakdowns.get(key, 0) + value
+            if record.server_tool_usage is not None:
+                if tools is None:
+                    tools = {}
+                for name, count in record.server_tool_usage.items():
+                    tools[name] = tools.get(name, 0) + count
+        return UniResponseUsage[int].model_validate(
+            {
+                "prompt_tokens": prompt,
+                "completion_tokens": completion,
+                "total_tokens": total,
+                "server_tool_usage": tools,
+                **breakdowns,
+            }
         )
 
     def prompt_since(self, since_ts: float) -> int:

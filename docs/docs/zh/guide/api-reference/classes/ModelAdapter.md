@@ -84,6 +84,8 @@ class MyAdapter(ModelAdapter):
 | `input_multimodal`       | 非文本块可否出现在 `user` / `system` 内容里               |
 | `tool_result_multimodal` | 非文本块可否出现在 `tool` 消息内容里                      |
 | `fetch_models`           | 实现 `fetch_models()`（模型目录）                         |
+| `output_modalities` | 协议能返回的类型，例如 `frozenset({"text", "image"})`。默认仅含 `"text"`。 |
+| `output_multimodal` | 只读属性，`output_modalities` 包含非文本类型时为 `True`。 |
 
 子类请**整个对象**赋值；该 dataclass 是 frozen 的，本来也改不了单个字段。
 
@@ -176,7 +178,7 @@ async def call_api(self, messages: Iterable, **kwargs):
         yield chunk
 
     # Yield final response
-    yield UniResponse(content=full_response, usage=usage_info)
+    yield UniResponse(content=full_response, tool_calls=None, usage=usage_info)
 ```
 
 ### agentic_call_api()

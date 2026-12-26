@@ -134,6 +134,8 @@ agent = create_agent(
 | 类                                            | 描述                               |
 | --------------------------------------------- | ---------------------------------- |
 | [Message](classes/Message.md)                 | 对话中的单条消息                   |
+| [UniResponse](classes/UniResponse.md)         | 有序图文输出、用量和性能指标 |
+| [RequestMetadata](classes/RequestMetadata.md) | 请求与响应 ID、停止原因和状态 |
 | [SendMessageWrap](classes/SendMessageWrap.md) | 发送给模型的消息列表的可迭代包装器 |
 | [MemoryModel](classes/MemoryModel.md)         | 存储对话历史                       |
 | [ModelPreset](classes/ModelPreset.md)         | 特定模型的完整配置                 |

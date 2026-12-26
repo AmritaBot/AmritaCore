@@ -286,7 +286,8 @@ class TestRequests:
         assert final.tool_calls[0].function.arguments == '{"a":1}'
         assert final.usage is not None
         assert final.usage.cache_hit == 3
-        assert final.metadata.original_request_id == "resp_1"
+        assert final.metadata.original_request_id is None
+        assert final.metadata.response_id == "resp_1"
         assert final.metadata.stop_reason == "tool_use"
 
     @pytest.mark.asyncio

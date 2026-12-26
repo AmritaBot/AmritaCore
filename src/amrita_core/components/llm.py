@@ -112,7 +112,15 @@ async def _stream_completion(
             await intp.object_io.yield_response(chunk)
     if response is None:
         raise RuntimeError("No final response from chat adapter.")
-    if not response.content and not response.tool_calls and response.reasoning_content:
+    if (
+        response.reasoning_content
+        and not response.content
+        and not response.tool_calls
+        and not response.refusal
+        and not response.has_images
+        and not response.has_audio
+        and not response.has_files
+    ):
         # A reasoning model spends its output budget on thinking first, so a cap too small for the model leaves nothing for the answer and the turn silently produces an empty reply.
         used = response.usage.completion_tokens if response.usage else "?"
         logger.warning(
@@ -245,6 +253,7 @@ async def LLM_COMPLETION(
             if not await _shrink_context(ability, wok, resp):
                 raise
             continue
+        response.metrics.retry_count += attempt
         resp.response = response
         if mem.memory is not None and response.usage is not None:
             # Remember the size this context reached so the next turn can decide whether to compact before calling the model again.

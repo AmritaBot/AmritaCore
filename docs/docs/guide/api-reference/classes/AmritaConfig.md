@@ -6,6 +6,7 @@ The AmritaConfig class is the central configuration object for AmritaCore.
 
 - `function_config` ([FunctionConfig](FunctionConfig.md)): Functional behavior configuration
 - `llm` ([LLMConfig](LLMConfig.md)): Language model configuration
+- `response` (`ResponseConfig`): [Measurement and raw response retention](UniResponse.md). Defaults: `collect_metrics=True`, `include_raw_response=False`.
 - `cookie` (`CookieConfig`): Security configuration
 - `builtin` (`BuiltinAgentConfig`): Built-in agent configuration
 

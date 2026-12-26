@@ -1,11 +1,14 @@
 import json
 from collections.abc import AsyncGenerator, Iterable
-from io import StringIO
+from contextlib import aclosing
+from typing import Any, cast, get_args
+from urllib.parse import urlsplit
 
 from amrita_sense.logging import logger
 from pydantic import BaseModel, Field
 from typing_extensions import override
 
+from amrita_core.adapters._response import collect_response, enrich, observe
 from amrita_core.base.adapter import (
     AGENTIC_RETURNING,
     COMPLETION_RETURNING,
@@ -15,6 +18,7 @@ from amrita_core.base.adapter import (
 from amrita_core.config import AmritaConfig
 from amrita_core.contents import MessageMetadataPayload, MessageWithMetadata
 from amrita_core.exceptions import normalize_adapter_errors
+from amrita_core.metrics import mark_output
 from amrita_core.tools.models import (
     FunctionParametersSchema,
     ToolChoice,
@@ -30,7 +34,21 @@ from amrita_core.types import (
     UniResponseUsage,
 )
 from amrita_core.types.preset import resolve_max_output
-from amrita_core.types.response import RequestMetadata
+from amrita_core.types.response import (
+    STOP_REASON,
+    Citation,
+    FileOutput,
+    ReasoningOutput,
+    RefusalOutput,
+    RequestMetadata,
+    ResponseItem,
+    ResponseSafety,
+    ServerToolCallOutput,
+    ServerToolResultOutput,
+    TextOutput,
+    ToolCallOutput,
+    UnknownOutput,
+)
 from amrita_core.types.tool import block_label_of_type, degraded_block_note
 from amrita_core.utils import model_dump
 
@@ -52,13 +70,217 @@ def _anthropic_usage(u: object) -> UniResponseUsage[int]:
         (getattr(u, "input_tokens", 0) or 0) + (cache_creation or 0) + (cache_hit or 0)
     )
     completion = getattr(u, "output_tokens", 0) or 0
+    cache = _fields(getattr(u, "cache_creation", None))
+    server = _fields(getattr(u, "server_tool_use", None))
+    output_details = _fields(getattr(u, "output_tokens_details", None))
+    geo = _string(getattr(u, "inference_geo", None))
     return UniResponseUsage[int](
         prompt_tokens=prompt,
         completion_tokens=completion,
         total_tokens=prompt + completion,
         cache_creation=cache_creation,
         cache_hit=cache_hit,
+        cache_creation_5m=cache.get("ephemeral_5m_input_tokens"),
+        cache_creation_1h=cache.get("ephemeral_1h_input_tokens"),
+        reasoning_tokens=output_details.get("thinking_tokens"),
+        server_tool_usage={k: v for k, v in server.items() if isinstance(v, int)}
+        or None,
+        details={"inference_geo": geo} if geo else {},
     )
+
+
+def _fields(value: Any) -> dict[str, Any]:
+    """Read a provider block without keeping SDK objects in the response."""
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json", exclude_none=True)
+    if isinstance(value, dict):
+        return value
+    return (
+        {k: v for k, v in vars(value).items() if not k.startswith("_")}
+        if hasattr(value, "__dict__")
+        else {}
+    )
+
+
+def _string(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _signature(items: list[ResponseItem]) -> str | None:
+    """Keep signed boundaries without duplicating plaintext in the signature."""
+    blocks = [item for item in items if isinstance(item, ReasoningOutput)]
+    if not blocks:
+        return None
+    if len(blocks) == 1 and not blocks[0].redacted and blocks[0].text:
+        return blocks[0].signature
+    parts = [
+        {"redacted": b.encrypted_content}
+        if b.redacted
+        else {"length": len(b.text or ""), "signature": b.signature}
+        for b in blocks
+    ]
+    return json.dumps({"provider": "anthropic", "items": parts})
+
+
+def _thinking_blocks(msg: dict) -> list[dict]:
+    """Replay only Anthropic thinking blocks, never arbitrary stored JSON."""
+    signature = msg.get("reasoning_signature")
+    text = msg.get("reasoning_content") or ""
+    if not isinstance(signature, str) or not signature:
+        return []
+    if not signature.startswith("{"):
+        return (
+            [{"type": "thinking", "thinking": text, "signature": signature}]
+            if text
+            else []
+        )
+    try:
+        payload = json.loads(signature)
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(payload, dict) or payload.get("provider") != "anthropic":
+        return []
+    parts = payload.get("items")
+    if not isinstance(parts, list):
+        return []
+    blocks = []
+    offset = 0
+    for part in parts:
+        if not isinstance(part, dict):
+            return []
+        if isinstance(part.get("redacted"), str):
+            blocks.append({"type": "redacted_thinking", "data": part["redacted"]})
+            continue
+        length = part.get("length")
+        if not isinstance(length, int) or length < 0:
+            return []
+        if sig := _string(part.get("signature")):
+            blocks.append(
+                {
+                    "type": "thinking",
+                    "thinking": text[offset : offset + length],
+                    "signature": sig,
+                }
+            )
+        offset += length
+    # The gateway may strip reasoning_content before sending a message.
+    return blocks if offset == len(text) else []
+
+
+def _citation(value: Any) -> Citation:
+    # Anthropic char/page indices refer to the *source*, not output text.
+    data = _fields(value)
+    return Citation(
+        type=data.get("type", "unknown"),
+        title=data.get("title") or data.get("document_title"),
+        url=data.get("url"),
+        text=data.get("cited_text"),
+        document_index=data.get("document_index"),
+        metadata=data,
+    )
+
+
+def _output_item(block: Any) -> ResponseItem:
+    data = _fields(block)
+    kind = data.get("type") or "unknown"
+    if kind == "text":
+        return TextOutput(
+            text=data["text"],
+            citations=[_citation(c) for c in data.get("citations") or []] or None,
+        )
+    if kind == "thinking":
+        return ReasoningOutput(
+            text=data.get("thinking"), signature=data.get("signature")
+        )
+    if kind == "redacted_thinking":
+        return ReasoningOutput(redacted=True, encrypted_content=data["data"])
+    if kind == "tool_use":
+        return ToolCallOutput(
+            tool_call=ToolCall(
+                id=data["id"],
+                function=Function(
+                    name=data["name"],
+                    arguments=json.dumps(data["input"], ensure_ascii=False),
+                ),
+            )
+        )
+    if kind == "server_tool_use":
+        return ServerToolCallOutput(
+            call_id=data["id"], name=data["name"], arguments=data.get("input")
+        )
+    if kind.endswith("_tool_result") and data.get("tool_use_id"):
+        return ServerToolResultOutput(
+            call_id=data["tool_use_id"],
+            name=kind.removesuffix("_tool_result"),
+            result=data.get("content"),
+        )
+    if kind == "container_upload":
+        return FileOutput(file_id=data["file_id"])
+    if kind == "refusal":
+        return RefusalOutput(text=data.get("text") or data.get("refusal") or "")
+    return UnknownOutput(original_type=kind, data=data)
+
+
+def _response(
+    message: Any,
+    preset: ModelPreset,
+    *,
+    stream: bool,
+    request_id: str | None = None,
+    legacy: bool = False,
+) -> UniResponse:
+    """Normalize the SDK final snapshot identically for all request paths."""
+    items = [_output_item(block) for block in message.content]
+    usage = getattr(message, "usage", None)
+    raw = _string(getattr(message, "stop_reason", None))
+    reason = "context_length" if raw == "model_context_window_exceeded" else raw
+    if reason is not None and reason not in get_args(STOP_REASON):
+        reason = "other"
+    incomplete = reason in {"context_length", "max_tokens", "pause_turn"}
+    details = _fields(getattr(message, "stop_details", None))
+    text = "".join(item.text for item in items if isinstance(item, TextOutput))
+    refusal = (
+        details.get("explanation") or text or None if reason == "refusal" else None
+    )
+    response = UniResponse(
+        content=text if not legacy else text or None,
+        tool_calls=None,
+        output_items=items,
+        reasoning_signature=_signature(items),
+        refusal=refusal,
+        safety=ResponseSafety(
+            blocked=True, block_reason=details.get("category"), details=details
+        )
+        if reason == "refusal"
+        else None,
+        metadata=RequestMetadata(
+            original_request_id=request_id
+            or _string(getattr(message, "_request_id", None)),
+            response_id=_string(getattr(message, "id", None)),
+            requested_model=preset.model,
+            model=getattr(message, "model", preset.model),
+            adapter="anthropic",
+            provider=preset.provider
+            or (
+                "anthropic"
+                if not preset.base_url
+                or urlsplit(preset.base_url).hostname == "api.anthropic.com"
+                else None
+            ),
+            preset_name=preset.name,
+            service_tier=_string(getattr(usage, "service_tier", None)),
+            provider_metadata={"container": _fields(message.container)}
+            if _string(getattr(getattr(message, "container", None), "id", None))
+            else {},
+            stop_sequence=_string(getattr(message, "stop_sequence", None)),
+            stop_reason=cast(STOP_REASON | None, reason),
+            raw_stop_reason=raw,
+            status="incomplete" if incomplete else "completed",
+            incomplete_details={"reason": raw} if incomplete else None,
+        ),
+        usage=_anthropic_usage(usage) if usage is not None else None,
+    )
+    return enrich(response, message, stream=stream)
 
 
 class AnthropicFunctionSchema(BaseModel):
@@ -77,16 +299,9 @@ class AnthropicFunctionSchema(BaseModel):
 try:
     import anthropic
     from anthropic.types import (
-        Message,
         MessageParam,
-        TextBlock,
-        ToolChoiceAnyParam,
-        ToolChoiceAutoParam,
-        ToolChoiceNoneParam,
         ToolChoiceParam,
-        ToolChoiceToolParam,
         ToolUnionParam,
-        ToolUseBlock,
     )
 
     class AnthropicAdapter(ModelAdapter):
@@ -250,16 +465,7 @@ try:
                 elif role == "assistant":
                     flush_tool_results()
                     tool_calls = msg.get("tool_calls")
-                    blocks = []
-                    # thinking block must come before text/tool_use blocks
-                    if msg.get("reasoning_content") and msg.get("reasoning_signature"):
-                        blocks.append(
-                            {
-                                "type": "thinking",
-                                "thinking": msg["reasoning_content"],
-                                "signature": msg["reasoning_signature"],
-                            }
-                        )
+                    blocks = _thinking_blocks(msg)
                     # Keep text produced alongside the call; dropping it loses context.
                     if content:
                         blocks.extend(
@@ -282,7 +488,10 @@ try:
                                     "input": json.loads(func.get("arguments", "{}")),
                                 }
                             )
-                    converted.append({"role": "assistant", "content": blocks})
+                    # A reasoning-only turn with no replayable signature must
+                    # not produce an invalid assistant message with content=[].
+                    if blocks:
+                        converted.append({"role": "assistant", "content": blocks})
 
                 elif role == "tool":
                     tc_id = msg.get("tool_call_id", "")
@@ -336,118 +545,18 @@ try:
 
         @override
         @normalize_adapter_errors("anthropic")
+        @collect_response
         async def call_api(
             self, messages: Iterable, **kwargs
         ) -> AsyncGenerator[COMPLETION_RETURNING, None]:
             """Plain text generation (no tool calls)"""
-            preset: ModelPreset = self.preset
-            preset_config: ModelConfig = preset.config
-            config: AmritaConfig = self.config
-            if (
-                preset.thinking_config
-                and preset.thinking_config.thinking_type is not None
-            ):
-                # Send the type explicitly: some providers default thinking on.
-                thinking: dict[str, object] = {
-                    "type": preset.thinking_config.thinking_type
-                }
-                if preset.thinking_config.thinking_type == "enabled":
-                    thinking["budget_tokens"] = int(
-                        resolve_max_output(preset, config) / 2
-                    )
-                kwargs["thinking"] = thinking
-            client = anthropic.AsyncAnthropic(
-                api_key=preset.api_key,
-                base_url=preset.base_url,
-                timeout=config.llm.llm_timeout,
-                max_retries=config.llm.max_retries,
-            )
-
-            internal_msgs = list(messages)
-            anthropic_msgs: list[MessageParam] = self._convert_messages(internal_msgs)
-
-            stream = preset_config.stream
-            text_resp = StringIO()
-            reasoning = ""
-            reasoning_signature = ""
-
-            if stream:
-                async with client.messages.stream(
-                    model=preset.model,
-                    messages=anthropic_msgs,
-                    max_tokens=resolve_max_output(preset, config),
-                    top_p=preset_config.top_p,
-                    temperature=preset_config.temperature,
-                    **kwargs,
-                ) as resp:
-                    async for event in resp:
-                        if event.type == "content_block_delta":
-                            delta = event.delta
-                            if delta.type == "thinking_delta":
-                                reasoning += delta.thinking
-                                yield MessageWithMetadata(
-                                    content=delta.thinking,
-                                    metadata=MessageMetadataPayload(
-                                        type="reasoning_chunk",
-                                        extra_type="thinking_delta",
-                                    ),
-                                )
-                            elif delta.type == "signature_delta":
-                                reasoning_signature += delta.signature
-                            elif delta.type == "text_delta":
-                                text_resp.write(delta.text)
-                                yield delta.text
-                    last_msg = await resp.get_final_message()
-                    metadata = RequestMetadata(
-                        original_request_id=getattr(resp, "request_id", None),
-                        stop_sequence=getattr(last_msg, "stop_sequence", None),
-                        stop_reason=getattr(last_msg, "stop_reason", None),
-                        model=getattr(last_msg, "model", "__NOT_GIVEN__"),
-                    )
-                    usage = _anthropic_usage(last_msg.usage)
-            else:
-                last_msg: Message = await client.messages.create(
-                    model=preset.model,
-                    messages=anthropic_msgs,
-                    max_tokens=resolve_max_output(preset, config),
-                    top_p=preset_config.top_p,
-                    temperature=preset_config.temperature,
-                    **kwargs,
-                )
-                metadata = RequestMetadata(
-                    original_request_id=getattr(last_msg, "_request_id", None),
-                    stop_sequence=getattr(last_msg, "stop_sequence", None),
-                    stop_reason=getattr(last_msg, "stop_reason", None),
-                    model=getattr(last_msg, "model", "__NOT_GIVEN__"),
-                )
-                usage = _anthropic_usage(last_msg.usage)
-                for ct in last_msg.content:
-                    if isinstance(ct, TextBlock):
-                        text_resp.write(ct.text)
-                    elif hasattr(ct, "thinking"):
-                        reasoning += ct.thinking  # pyright: ignore[reportAttributeAccessIssue]
-                        if hasattr(ct, "signature"):
-                            reasoning_signature = ct.signature  # pyright: ignore[reportAttributeAccessIssue]
-                        yield MessageWithMetadata(
-                            content=ct.thinking,  # pyright: ignore[reportAttributeAccessIssue]
-                            metadata=MessageMetadataPayload(
-                                type="reasoning_chunk", extra_type="thinking"
-                            ),
-                        )
-                text_content = text_resp.getvalue()
-                yield text_content
-
-            yield UniResponse(
-                content=text_resp.getvalue(),
-                usage=usage,
-                tool_calls=None,
-                reasoning_content=reasoning or None,
-                reasoning_signature=reasoning_signature or None,
-                metadata=metadata,
-            )
+            async with aclosing(self._generate(messages, None, None, kwargs)) as source:
+                async for chunk in source:
+                    yield cast(COMPLETION_RETURNING, chunk)
 
         @override
         @normalize_adapter_errors("anthropic")
+        @collect_response
         async def agentic_call_api(
             self,
             messages: Iterable,
@@ -455,13 +564,20 @@ try:
             tool_choice: ToolChoice | None = None,
             **kwargs,
         ) -> AsyncGenerator[AGENTIC_RETURNING, None]:
-            """Stream text *and* tool calls from a single request.
+            """Generate text, thinking and tools in one request."""
+            async with aclosing(
+                self._generate(messages, tools, tool_choice, kwargs)
+            ) as source:
+                async for chunk in source:
+                    yield chunk
 
-            ``call_api`` handles text only and ``call_tools`` is non-streaming,
-            so neither can drive an agent loop. Tool-use blocks are assembled
-            from ``input_json_delta`` fragments; empty ``tool_calls`` means the
-            model produced the final answer instead of another tool round.
-            """
+        def _request(
+            self,
+            messages: Iterable,
+            tools: list[ToolFunctionSchema] | None,
+            tool_choice: ToolChoice | None,
+            kwargs: dict[str, Any],
+        ) -> tuple[anthropic.AsyncAnthropic, dict[str, Any]]:
             preset: ModelPreset = self.preset
             preset_config: ModelConfig = preset.config
             config: AmritaConfig = self.config
@@ -498,30 +614,31 @@ try:
                 request_kwargs["tools"] = self._convert_tools(tools)
                 request_kwargs["tool_choice"] = self._convert_tool_choice(tool_choice)
             request_kwargs.update(kwargs)
+            return client, request_kwargs
 
-            text_resp = StringIO()
-            reasoning = ""
-            reasoning_signature = ""
-            blocks: dict[int, dict] = {}
-
-            if preset_config.stream:
-                async with client.messages.stream(**request_kwargs) as resp:
-                    async for event in resp:
+        async def _generate(
+            self,
+            messages: Iterable,
+            tools: list[ToolFunctionSchema] | None,
+            tool_choice: ToolChoice | None,
+            kwargs: dict[str, Any],
+        ) -> AsyncGenerator[AGENTIC_RETURNING, None]:
+            client, request = self._request(messages, tools, tool_choice, kwargs)
+            if self.preset.config.stream:
+                async with client.messages.stream(**request) as stream:
+                    async for event in stream:
+                        observe(event)
                         if event.type == "content_block_start":
-                            block = getattr(event, "content_block", None)
-                            if (
-                                block is not None
-                                and getattr(block, "type", None) == "tool_use"
-                            ):
-                                blocks[event.index] = {
-                                    "id": block.id,
-                                    "type": "function",
-                                    "function": {"name": block.name, "arguments": ""},
-                                }
+                            block = event.content_block
+                            if block.type in {
+                                "tool_use",
+                                "server_tool_use",
+                            } and getattr(block, "name", None):
+                                mark_output()
                         elif event.type == "content_block_delta":
                             delta = event.delta
-                            if delta.type == "thinking_delta":
-                                reasoning += delta.thinking
+                            if delta.type == "thinking_delta" and delta.thinking:
+                                mark_output()
                                 yield MessageWithMetadata(
                                     content=delta.thinking,
                                     metadata=MessageMetadataPayload(
@@ -529,82 +646,41 @@ try:
                                         extra_type="thinking_delta",
                                     ),
                                 )
-                            elif delta.type == "signature_delta":
-                                reasoning_signature += delta.signature
                             elif delta.type == "text_delta":
-                                text_resp.write(delta.text)
+                                if delta.text:
+                                    mark_output()
                                 yield delta.text
-                            elif delta.type == "input_json_delta":
-                                slot = blocks.setdefault(
-                                    event.index,
-                                    {
-                                        "id": None,
-                                        "type": "function",
-                                        "function": {"name": None, "arguments": ""},
-                                    },
-                                )
-                                slot["function"]["arguments"] += delta.partial_json
-                    last_msg = await resp.get_final_message()
-                    metadata = RequestMetadata(
-                        original_request_id=getattr(resp, "request_id", None),
-                        stop_sequence=getattr(last_msg, "stop_sequence", None),
-                        stop_reason=getattr(last_msg, "stop_reason", None),
-                        model=getattr(last_msg, "model", "__NOT_GIVEN__"),
+                            elif (
+                                delta.type == "input_json_delta" and delta.partial_json
+                            ):
+                                mark_output()
+                    # SDK assembles every block by index, including partial JSON,
+                    # citations, and individual signatures, in provider order.
+                    message = await stream.get_final_message()
+                    result = _response(
+                        message,
+                        self.preset,
+                        stream=True,
+                        request_id=getattr(stream, "request_id", None),
                     )
-                    usage = _anthropic_usage(last_msg.usage)
             else:
-                last_msg: Message = await client.messages.create(**request_kwargs)
-                metadata = RequestMetadata(
-                    original_request_id=getattr(last_msg, "_request_id", None),
-                    stop_sequence=getattr(last_msg, "stop_sequence", None),
-                    stop_reason=getattr(last_msg, "stop_reason", None),
-                    model=getattr(last_msg, "model", "__NOT_GIVEN__"),
-                )
-                usage = _anthropic_usage(last_msg.usage)
-                for block_idx, block in enumerate(last_msg.content):
-                    if isinstance(block, ToolUseBlock):
-                        blocks[block_idx] = {
-                            "id": block.id,
-                            "type": "function",
-                            "function": {
-                                "name": block.name,
-                                "arguments": json.dumps(
-                                    block.input, ensure_ascii=False
-                                ),
-                            },
-                        }
-                    elif isinstance(block, TextBlock):
-                        text_resp.write(block.text)
-                    elif hasattr(block, "thinking"):
-                        reasoning += block.thinking  # pyright: ignore[reportAttributeAccessIssue]
-                        if hasattr(block, "signature"):
-                            reasoning_signature = block.signature  # pyright: ignore[reportAttributeAccessIssue]
+                message = await client.messages.create(**request)
+                result = _response(message, self.preset, stream=False)
+                for item in result.output_items or []:
+                    if isinstance(item, ReasoningOutput) and item.text:
                         yield MessageWithMetadata(
-                            content=block.thinking,  # pyright: ignore[reportAttributeAccessIssue]
+                            content=item.text,
                             metadata=MessageMetadataPayload(
                                 type="reasoning_chunk", extra_type="thinking"
                             ),
                         )
-                if text_resp.getvalue():
-                    yield text_resp.getvalue()
-
-            tool_calls = [
-                ToolCall.model_validate(blocks[i])
-                for i in sorted(blocks)
-                if blocks[i].get("id") and blocks[i]["function"].get("name")
-            ]
-            yield UniResponse(
-                role="assistant",
-                content=text_resp.getvalue(),
-                usage=usage,
-                tool_calls=tool_calls or None,
-                reasoning_content=reasoning or None,
-                reasoning_signature=reasoning_signature or None,
-                metadata=metadata,
-            )
+                if result.content or not result.tool_calls:
+                    yield result.content
+            yield result
 
         @override
         @normalize_adapter_errors("anthropic")
+        @collect_response
         async def call_tools(
             self,
             messages: Iterable,
@@ -613,97 +689,18 @@ try:
             **kwargs,
         ) -> UniResponse[str | None, list[ToolCall] | None]:
             """Tool call specific interface; returns tool_calls in UniResponse"""
-            preset: ModelPreset = self.preset
-            preset_config: ModelConfig = preset.config
-            config: AmritaConfig = self.config
-            if (
-                preset.thinking_config
-                and preset.thinking_config.thinking_type is not None
-            ):
-                # Send the type explicitly: some providers default thinking on.
-                thinking: dict[str, object] = {
-                    "type": preset.thinking_config.thinking_type
-                }
-                if preset.thinking_config.thinking_type == "enabled":
-                    thinking["budget_tokens"] = int(
-                        resolve_max_output(preset, config) / 2
-                    )
-                kwargs["thinking"] = thinking
-            client = anthropic.AsyncAnthropic(
-                api_key=preset.api_key,
-                base_url=preset.base_url,
-                timeout=config.llm.llm_timeout,
-                max_retries=config.llm.max_retries,
+            client, request = self._request(
+                model_dump(messages), tools, tool_choice, kwargs
             )
-
-            internal_msgs = list(model_dump(messages))
-            anthropic_msgs: list[MessageParam] = self._convert_messages(internal_msgs)
-            anthropic_tools: list[ToolUnionParam] = self._convert_tools(tools)
-            anthropic_tool_choice: (
-                ToolChoiceAutoParam
-                | ToolChoiceAnyParam
-                | ToolChoiceToolParam
-                | ToolChoiceNoneParam
-            ) = self._convert_tool_choice(tool_choice)
-
-            response: Message = await client.messages.create(
-                model=preset.model,
-                messages=anthropic_msgs,
-                max_tokens=resolve_max_output(preset, config),
-                top_p=preset_config.top_p,
-                temperature=preset_config.temperature,
-                tools=anthropic_tools,
-                tool_choice=anthropic_tool_choice,
-                **kwargs,
-            )
-            metadata = RequestMetadata(
-                original_request_id=getattr(response, "_request_id", None),
-                stop_sequence=getattr(response, "stop_sequence", None),
-                stop_reason=getattr(response, "stop_reason", None),
-                model=getattr(response, "model", "__NOT_GIVEN__"),
-            )
-
-            usage = None
-            if getattr(response, "usage", None) is not None:
-                usage = _anthropic_usage(response.usage)
-            tool_calls = []
-            reasoning = ""
-            reasoning_signature = ""
-            text_parts: list[str] = []
-            for block in response.content:
-                if isinstance(block, TextBlock):
-                    # A tool-calling turn may also speak; keep the text for the next round.
-                    text_parts.append(block.text)
-                elif isinstance(block, ToolUseBlock):
-                    tool_calls.append(
-                        ToolCall(
-                            id=block.id,
-                            type="function",
-                            function=Function(
-                                name=block.name,
-                                arguments=json.dumps(block.input, ensure_ascii=False),
-                            ),
-                        )
-                    )
-                elif hasattr(block, "thinking"):
-                    reasoning += block.thinking  # pyright: ignore[reportAttributeAccessIssue]
-                    if hasattr(block, "signature"):
-                        reasoning_signature = block.signature  # pyright: ignore[reportAttributeAccessIssue]
-            return UniResponse(
-                role="assistant",
-                content="".join(text_parts) or None,
-                tool_calls=tool_calls if tool_calls else None,
-                usage=usage,
-                reasoning_content=reasoning or None,
-                reasoning_signature=reasoning_signature or None,
-                metadata=metadata,
-            )
+            message = await client.messages.create(**request)
+            return _response(message, self.preset, stream=False, legacy=True)
 
         features = FeatureFlag(
             agentic_call=True,
             input_multimodal=True,
             tool_result_multimodal=True,  # tool_result carries content blocks natively.
             fetch_models=True,
+            output_modalities=frozenset({"text", "file"}),
         )
 
         @classmethod

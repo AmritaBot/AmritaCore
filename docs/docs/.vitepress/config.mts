@@ -474,6 +474,10 @@ export default withMermaid({
                 link: "/guide/api-reference/classes/RequestMetadata",
               },
               {
+                text: "UniResponse",
+                link: "/guide/api-reference/classes/UniResponse",
+              },
+              {
                 text: "SendMessageWrap",
                 link: "/guide/api-reference/classes/SendMessageWrap",
               },
@@ -864,6 +868,10 @@ export default withMermaid({
               {
                 text: "RequestMetadata",
                 link: "/zh/guide/api-reference/classes/RequestMetadata",
+              },
+              {
+                text: "UniResponse",
+                link: "/zh/guide/api-reference/classes/UniResponse",
               },
               {
                 text: "SendMessageWrap",
