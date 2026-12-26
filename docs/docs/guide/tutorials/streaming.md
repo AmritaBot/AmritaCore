@@ -81,30 +81,50 @@ stream = SuspendObjectStream(callback=on_chunk)
 
 > Only one consumption mode is allowed per stream — generator _or_ callback.
 
-## 4. The Reverse Channel (Peer -> Agent)
+## 4. Session Interaction (Offer -> Agent)
 
-`SuspendObjectStream` is **bidirectional**. The consumer can push messages back
-to the producer with `send_to_producer()`; the agent drains them at the next
-Step boundary and appends them to the conversation context:
+Mid-turn input is a first-class session operation, not a side band of the
+output stream. Every running `ChatObject` exposes an interaction inbox:
 
 ```python
-await chat.io_stream.send_to_producer(
-    "IMPORTANT: end your final answer with the exact line: [peer-acked]"
-)
+handle = (await chat.interaction.offer(
+    "IMPORTANT: end your final answer with the exact line: [inbox-acked]",
+    metadata={"channel": "ui"},
+)).handle
+
+# Withdraw it while it is still pending.
+await chat.interaction.revoke(handle.id)
 ```
 
-- Messages pushed **before a Step starts** are consumed at that boundary.
-- Messages pushed **while the agent is working** are picked up at the next Step.
-- Messages pushed **after the run finishes** are dropped (channel closed).
+- The message is inserted as a **plain `user` message** — no prefix or marker.
+  Provenance travels in `Message.interaction_metadata`, which is excluded from provider
+  payloads and persisted memory.
+- One message is pending at a time. Offering while occupied replaces it and
+  returns the displaced handle, so the caller can restore the text box.
+- Messages offered **before `begin()`** are visible at the first Step boundary.
+- With the step workflow, messages offered **while the agent works** become
+  visible **between tool rounds**; the legacy ReAct loop drains before each
+  round.
+- Messages offered **after the run finishes** are rejected
+  (`OfferResult.accepted is False`, `reason="no_active_run"`).
 
-> **A Step boundary is required.** Peer messages are drained in `intro_step`,
-> which only the native step workflow reaches. Under the default simple-chat
-> pipeline they are dropped without notice, so pass
-> `get_chatobject(..., workflow=_step_workflow_rendered)` when you need the
-> reverse channel.
+Use `request_stop()` to end the turn:
 
-This is the foundation for human-in-the-loop, tool feedback and streaming
-inputs. See [Suspend/Resume](../advanced/suspend.md) for the full picture.
+```python
+await chat.interaction.request_stop("graceful")   # park at a Step boundary, then wind down
+await chat.interaction.request_stop("immediate")  # cancel the turn task
+```
+
+`graceful` requires the workflow to declare a suspend point (the built-in step
+workflow does); otherwise it escalates to `immediate`. `immediate` does **not**
+commit the turn to memory.
+
+> **Legacy API.** `send_to_producer()` still works with the built-in ReAct
+> strategy: items are forwarded into the inbox backlog in order. It is
+> deprecated in favour of `chat.interaction.offer()` and will be removed in
+> 2.0. Workflows that read the reverse channel themselves are not affected.
+
+See [Suspend/Resume](../advanced/suspend.md) for the full picture.
 
 ## What Just Happened
 

@@ -11,11 +11,11 @@ AmritaCore 的真实执行机制，而非道听途说。
 
 **修复**（AmritaCore 已内置）：
 
-| 机制               | 配置 / 触发                                 | 效果                                                                                                 |
+| 机制             | 配置 / 触发                             | 效果                                                                                               |
 | ---------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| **停滞检测**         | `builtin.loop_reasoning_trigger = N`    | N 个相同工具签名后注入 give-up prompt 并结束 Step                                                               |
-| **执行前取消**        | 同一触发                                    | 第 N 个相同调用在*运行前*被取消，返回 `"Cancelled: Reach the max limit of repeatly calling tool."`                 |
-| **工具轮次预算**       | `function_config.agent_tool_call_limit` | 达到后进入收尾，而不是中途硬性停止（见下）                                                                              |
+| **停滞检测**     | `builtin.loop_reasoning_trigger = N`    | N 个相同工具签名后注入 give-up prompt 并结束 Step                                                  |
+| **执行前取消**   | 同一触发                                | 第 N 个相同调用在*运行前*被取消，返回 `"Cancelled: Reach the max limit of repeatly calling tool."` |
+| **工具轮次预算** | `function_config.agent_tool_call_limit` | 达到后进入收尾，而不是中途硬性停止（见下）                                                         |
 
 检测位置很关键。停滞检测是**每次迭代钩子**（`after_iteration`，在每轮
 `STEP_EXEC` 之后调用）——必须活在循环*内部*。旧设计只在 `leave_step`
@@ -105,15 +105,25 @@ passed back"，非偶发——assistant 一旦产出推理，后续每次请求�
   成对保留，被保留的上下文形态良好
 - 工具签名 —— 观察 `stall` 元数据确认检测生效
 
-## 6. Peer 消息未到达 Agent
+## 6. 交互消息未到达 Agent
 
-**症状**：`send_to_producer(...)` 成功但 agent 从未看到文本。
+**症状**：`chat.interaction.offer(...)` 返回 `accepted=True`，但 agent 从未
+看到文本（或 `send_to_producer(...)` 被静默忽略）。
 
-**根因**：peer 消息只在 **Step 边界**（`intro_step`）被消费；Step 内排队；
-运行结束后丢弃（通道关闭）。
+**根因**：
 
-**修复**：在运行开始前（或 Step 之间）推送保证送达；运行中推送则接受它
-可能在下一个边界被拾取——见[流式](../tutorials/streaming.md)。
+- offer 发生在**运行结束之后**：收件箱会拒绝
+  （`accepted=False`，`reason="no_active_run"`）；旧接口在
+  `send_done_to_producer()` 之后的 `send_to_producer` 会抛错。
+- 工作流**没有排空点**：只有内置 ReAct 策略会排空收件箱。自定义
+  `workflow=` / `rag` / `workflow` 类策略若需要插入消息，必须自行调用
+  `strategy.drain_inbox()`（或自行消费反向流）。
+- `send_to_producer()` 只会被**内置 ReAct 策略**转发；已占用反向生成器的
+  自定义策略仍独占它。
+
+**修复**：在 `begin()` 之前或 ReAct 轮次运行期间 offer；step 工作流下消息
+在两次工具轮次之间可见。见[流式](../tutorials/streaming.md)与
+[挂起与恢复](../advanced/suspend.md)。
 
 ## 7. `Global AmritaConfig is not initialized`
 

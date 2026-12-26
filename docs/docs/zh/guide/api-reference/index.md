@@ -121,12 +121,13 @@ agent = create_agent(
 
 ## 聊天管理
 
-| 类                                          | 描述                         |
-| ------------------------------------------- | ---------------------------- |
-| [ChatObject](classes/ChatObject.md)         | 单次对话的核心类             |
-| [ChatManager](classes/ChatManager.md)       | 管理运行中的 ChatObject 实例 |
-| [ChatObjectMeta](classes/ChatObjectMeta.md) | ChatObject 快照的元数据模型  |
-| [SuspendEnum](classes/SuspendEnum.md)       | 挂起/恢复机制的标准断点标签  |
+| 类                                              | 描述                                                |
+| ----------------------------------------------- | --------------------------------------------------- |
+| [ChatObject](classes/ChatObject.md)             | 单次对话的核心类                                    |
+| [ChatManager](classes/ChatManager.md)           | 管理运行中的 ChatObject 实例                        |
+| [ChatObjectMeta](classes/ChatObjectMeta.md)     | ChatObject 快照的元数据模型                         |
+| [InteractionInbox](classes/InteractionInbox.md) | 本轮 offer/revoke/stop 收件箱（`chat.interaction`） |
+| [SuspendEnum](classes/SuspendEnum.md)           | 挂起/恢复机制的标准断点标签                         |
 
 ## 类型
 
@@ -384,6 +385,7 @@ AmritaCore 提供了若干预定义类型以保持一致性：
 - [ModelPreset](classes/ModelPreset.md)：特定模型的完整配置
 - [ChatManager](classes/ChatManager.md)：管理运行中的 ChatObject 实例
 - [ChatObjectMeta](classes/ChatObjectMeta.md)：ChatObject 快照的元数据模型
+- [InteractionInbox](classes/InteractionInbox.md)：本轮 offer/revoke/stop 收件箱（`chat.interaction`）
 - [SuspendEnum](classes/SuspendEnum.md)：挂起/恢复机制的标准断点标签
 - [ToolContext](classes/ToolContext.md)：为工具执行提供上下文
 

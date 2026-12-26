@@ -31,19 +31,44 @@ async def interactive(chat):
 
 流有**两条独立通道**：
 
-| 方向       | Producer API                        | Consumer API                                    |
-| ---------- | ----------------------------------- | ----------------------------------------------- |
-| Agent -> 你 | `yield_response()`、`push_object()` | `get_response_generator()`                      |
-| 你 -> Agent | `get_producer_input_generator()`    | `send_to_producer()`、`send_done_to_producer()` |
+| 方向        | Producer API                        | Consumer API                            |
+| ----------- | ----------------------------------- | --------------------------------------- |
+| Agent -> 你 | `yield_response()`、`push_object()` | `get_response_generator()`              |
+| 你 -> Agent | `chat.interaction`                  | `offer()`、`revoke()`、`request_stop()` |
 
-### Peer -> Agent 在 Step 边界注入
+旧的反向通道（`get_producer_input_generator()` / `send_to_producer()`）仍可被
+内置 ReAct 策略读取，但受支持的路径是交互收件箱。
 
-`send_to_producer()` 推送的消息由策略在下一个 Step 边界（`intro_step`）消费，
-以 `[peer message]` 用户消息追加到对话上下文：
+### 交互收件箱
 
-- **Step 开始前**推送 -> 在该边界消费
-- **agent 工作期间**推送 -> 排队至下一个边界
-- **运行结束后**推送 -> 丢弃（通道关闭）
+每个运行中的 `ChatObject` 拥有一个收件箱。offer 的消息以**普通 `user` 消息**
+插入对话上下文——没有前缀或标记——来源信息放在 `Message.interaction_metadata` 中（不会进入
+provider payload，也不会被持久化）：
+
+```python
+result = await chat.interaction.offer("look at the second page too")
+await chat.interaction.revoke(result.handle.id)   # 仅 pending 时有效
+```
+
+- **`begin()` 之前** offer -> 首个 Step 边界可见
+- **agent 工作期间** offer -> 两次工具轮次之间可见（step 工作流），或下一轮之前可见（legacy ReAct）
+- **运行结束后** offer -> 被拒绝（`accepted=False`，`reason="no_active_run"`）
+
+### 停止本轮
+
+```python
+await chat.interaction.request_stop("graceful")
+await chat.interaction.request_stop("immediate")
+```
+
+`graceful` 会在工作流声明的挂起点上 arm `wait_to_suspend`（step 循环使用
+`SuspendEnum.STEP_BOUNDARY`，即迭代条件节点）。解释器在条件求值**之前**停住；
+resume 后停止标志使条件返回 `False`，因此本轮在收尾后结束，且上下文仍会提交。
+`immediate` 直接取消任务且不提交。
+
+若工作流没有声明挂起点，graceful 会升级为 `immediate`。若流上已有其他等待者
+（你自己的 suspend/resume），请求会返回 `reason="already_suspending"`，而不会
+取消本轮。
 
 这实现了人机协同反馈、外部上下文注入与流式输入。实践用法见
 [流式](../tutorials/streaming.md)。

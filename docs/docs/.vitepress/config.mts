@@ -272,6 +272,10 @@ export default withMermaid({
                 text: "Migration Guide: 1.3 -> 1.4",
                 link: "/guide/migration-1.4",
               },
+              {
+                text: "Migration Guide: 1.7 -> 1.8",
+                link: "/guide/migration-1.8",
+              },
             ],
           },
           {
@@ -344,6 +348,10 @@ export default withMermaid({
               {
                 text: "ChatObjectMeta",
                 link: "/guide/api-reference/classes/ChatObjectMeta",
+              },
+              {
+                text: "InteractionInbox",
+                link: "/guide/api-reference/classes/InteractionInbox",
               },
               {
                 text: "ClientManager",
@@ -656,6 +664,7 @@ export default withMermaid({
               { text: "迁移指南：1.1 -> 1.2", link: "/zh/guide/migration-1.2" },
               { text: "迁移指南：1.2 -> 1.3", link: "/zh/guide/migration-1.3" },
               { text: "迁移指南：1.3 -> 1.4", link: "/zh/guide/migration-1.4" },
+              { text: "迁移指南：1.7 -> 1.8", link: "/zh/guide/migration-1.8" },
             ],
           },
           {
@@ -723,6 +732,10 @@ export default withMermaid({
               {
                 text: "ChatObjectMeta",
                 link: "/zh/guide/api-reference/classes/ChatObjectMeta",
+              },
+              {
+                text: "InteractionInbox",
+                link: "/zh/guide/api-reference/classes/InteractionInbox",
               },
               {
                 text: "ClientManager",

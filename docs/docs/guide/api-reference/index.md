@@ -381,6 +381,7 @@ AmritaCore provides several predefined types for consistency:
 - [ModelPreset](classes/ModelPreset.md): Complete configuration for a specific model
 - [ChatManager](classes/ChatManager.md): Manages running ChatObject instances
 - [ChatObjectMeta](classes/ChatObjectMeta.md): Metadata model for ChatObject snapshots
+- [InteractionInbox](classes/InteractionInbox.md): Per-turn offer/revoke/stop inbox (`chat.interaction`)
 - [SuspendEnum](classes/SuspendEnum.md): Standardized breakpoint tags for suspend/resume mechanism
 - [ToolContext](classes/ToolContext.md): Provides context for tool execution
 

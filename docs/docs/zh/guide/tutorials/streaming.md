@@ -79,27 +79,46 @@ stream = SuspendObjectStream(callback=on_chunk)
 
 > 每个流只允许一种消费方式——生成器 _或_ 回调。
 
-## 4. 反向通道（Peer -> Agent）
+## 4. 会话交互（Offer -> Agent）
 
-`SuspendObjectStream` 是**双向**的。consumer 可以用 `send_to_producer()`
-把消息推回 producer；agent 在下一个 Step 边界消费并追加到对话上下文：
+轮内输入是会话级的一等操作，而不是输出流的旁路通道。每个运行中的 `ChatObject`
+都暴露一个交互收件箱：
 
 ```python
-await chat.io_stream.send_to_producer(
-    "IMPORTANT: end your final answer with the exact line: [peer-acked]"
-)
+handle = (await chat.interaction.offer(
+    "IMPORTANT: end your final answer with the exact line: [inbox-acked]",
+    metadata={"channel": "ui"},
+)).handle
+
+# 仍处于 pending 时可以撤回。
+await chat.interaction.revoke(handle.id)
 ```
 
-- **Step 开始前**推送的消息 -> 在该边界被消费。
-- **agent 工作期间**推送 -> 在下一个边界被拾取。
-- **运行结束后**推送 -> 被丢弃（通道已关闭）。
+- 消息以**普通 `user` 消息**插入——没有前缀或标记。来源信息放在
+  `Message.interaction_metadata` 中，该字段不会进入 provider payload，也不会被持久化。
+- 同一时刻只有一条待投递消息。占用时再次 offer 会替换它，并返回被替换的
+  handle，调用方可据此恢复输入框内容。
+- **`begin()` 之前** offer 的消息在首个 Step 边界可见。
+- 使用 step 工作流时，**agent 工作期间** offer 的消息在**两次工具轮次之间**可见；
+  legacy ReAct 循环则在每轮开始前排空。
+- **运行结束后** offer 会被拒绝（`OfferResult.accepted is False`，
+  `reason="no_active_run"`）。
 
-> **必须有 Step 边界。** peer 消息在 `intro_step` 中被排空，而只有 native step
-> 工作流会走到那里。默认的简单对话流水线下它们会被静默丢弃，因此需要反向通道时
-> 请传 `get_chatobject(..., workflow=_step_workflow_rendered)`。
+结束本轮使用 `request_stop()`：
 
-这是人机协同、工具反馈与流式输入的基础。完整机制见
-[挂起/恢复](../advanced/suspend.md)。
+```python
+await chat.interaction.request_stop("graceful")   # 停在 Step 边界后收尾
+await chat.interaction.request_stop("immediate")  # 直接取消任务
+```
+
+`graceful` 要求工作流声明了挂起点（内置 step 工作流已声明）；否则会升级为
+`immediate`。`immediate` **不会**把本轮提交到记忆。
+
+> **旧接口。** 内置 ReAct 策略仍然支持 `send_to_producer()`：消息会按序转入
+> 收件箱 backlog。该接口已弃用，推荐使用 `chat.interaction.offer()`，并将在 2.0
+> 移除。自行读取反向通道的工作流不受影响。
+
+完整机制见[挂起/恢复](../advanced/suspend.md)。
 
 ## 刚才发生了什么
 

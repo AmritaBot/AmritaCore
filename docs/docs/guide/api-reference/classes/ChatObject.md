@@ -39,6 +39,10 @@ The ChatObject class is the primary interface for conversations with the AI. It 
 
 - `io_stream` (SuspendObjectStream[RESPONSE_TYPE]): Streaming interface for responses
 
+### Interaction
+
+- `interaction` ([InteractionInbox](InteractionInbox.md)): Per-turn interaction inbox. `await chat.interaction.offer(...)` parks a mid-turn message (inserted as a plain `user` message with provenance in `Message.interaction_metadata`), `revoke()` withdraws it while pending, and `request_stop("graceful" | "immediate")` ends the turn. The inbox is bound to this turn only, so a stop signal never reaches another running conversation.
+
 > **v0.12.0 changes**: The following fields have been removed from ChatObject direct attributes and are now managed via DI context objects:
 >
 > - `user_message` — removed; use `Message(role="user", content=chat_obj.user_input)` instead
@@ -70,6 +74,7 @@ every parameter after `preset` is keyword-only.
 - `archived_nodes` (SubprogramStorage | None, optional): Additional node subprograms to append at the end of the workflow pipeline. Allows extending the ChatObject execution with custom steps after the standard pipeline completes. When `None`, defaults to `ARCHIVED_NODES` from `amrita_sense.instructions` (default: None)
 - `backend_options` ([DatabackendOptions](DatabackendOptions.md) | None, optional): Options controlling backend fetch and commit behavior. Allows selectively skipping memory fetch, tools fetch, MCP fetch, presets fetch, ability extra settings, memory commit and billing commit (default: None)
 - `workflow` (NodeComposeRendered | None, optional): Pre-rendered workflow to execute instead of the default pipeline. When provided, the ChatObject uses this external workflow graph rather than building the built-in one. **Cannot be used together with `archived_nodes`** — if both are provided, a `ValueError` is raised. Supported pre-composed workflows are available in `amrita_core.builtins.workflows` (e.g. `SIMPLE_REACT`, `REACT_ONLY`, `SIMPLE_CHAT`). (default: None)
+- `interaction_spec` ([InteractionSpec](InteractionInbox.md) | None, optional): Suspend points the workflow offers for a graceful stop. Defaults to the built-in step workflow's `SuspendEnum.STEP_BOUNDARY`; any other workflow is immediate-only unless it passes its own spec.
 
 ## Core Methods
 

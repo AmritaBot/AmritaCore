@@ -50,16 +50,16 @@ flowchart LR
     L --> V["leave_step"]
 ```
 
-| Phase | What happens |
-| --- | --- |
-| **NEEDS_DECOMPOSITION / STEP_DECOMPOSE** | First Step: the LLM decides simple vs DAG `{needs_decomposition, dag, reason}`; a failed call degrades to simple |
-| **HAS_READY_NODE / STEP_BEGIN_NODE** | Picks the next ready DAG node in topological order and opens it as the current Step |
-| **USES_SIMPLE_STEP / STEP_BEGIN_SIMPLE** | Bare run: one implicit `execute` Step |
-| **PLAN_EXHAUSTED / STEP_BEGIN_BOUNDARY** | Plan finished or blocked on deps: opens a `verify` boundary Step |
-| **STEP_PLAN_STATUS** | Injects the plan snapshot when it changed (idempotent) |
-| **intro_step** | Drains peer messages; emits the `step_intro` event + metadata |
-| **STEP_EXEC** | One `single_execute()` round: model -> tools -> results; `after_iteration()` runs stall detection _inside_ the loop |
-| **leave_step** | Summarizes (subject-predicate, failure goes through `Try`'s catch branch), completes the node, compresses history; emits `step_leave` |
+| Phase                                    | What happens                                                                                                                          |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **NEEDS_DECOMPOSITION / STEP_DECOMPOSE** | First Step: the LLM decides simple vs DAG `{needs_decomposition, dag, reason}`; a failed call degrades to simple                      |
+| **HAS_READY_NODE / STEP_BEGIN_NODE**     | Picks the next ready DAG node in topological order and opens it as the current Step                                                   |
+| **USES_SIMPLE_STEP / STEP_BEGIN_SIMPLE** | Bare run: one implicit `execute` Step                                                                                                 |
+| **PLAN_EXHAUSTED / STEP_BEGIN_BOUNDARY** | Plan finished or blocked on deps: opens a `verify` boundary Step                                                                      |
+| **STEP_PLAN_STATUS**                     | Injects the plan snapshot when it changed (idempotent)                                                                                |
+| **intro_step**                           | Opens the Step; emits the `step_intro` event + metadata                                                                               |
+| **STEP_EXEC**                            | One `single_execute()` round: model -> tools -> results; `after_iteration()` runs stall detection _inside_ the loop                   |
+| **leave_step**                           | Summarizes (subject-predicate, failure goes through `Try`'s catch branch), completes the node, compresses history; emits `step_leave` |
 
 The predicates and actions live in `components/step_nodes.py`;
 `intro_step` stays as an equivalent direct-call entry point (same functions),
@@ -70,20 +70,20 @@ so custom strategies and unit tests do not need an interpreter.
 All step-level state lives in `AgentRunState` (bridged between
 `AgentLoopState.run_state` and `strategy.run_state` — **one instance**):
 
-| Field                               | Meaning                                                           |
-| ----------------------------------- | ----------------------------------------------------------------- |
-| `step_index`                        | Global step counter                                               |
-| `decomposition_done`                | The first decompose decision already ran (re-entry guard)         |
-| `open_step_index`                   | `step_index` of the opened Step (graph node / intro de-dup mark)  |
-| `current_phase` / `current_step_id` | The active DAG node                                               |
-| `plan` / `completed_step_ids`       | The task DAG + progress                                           |
-| `step_tool_signatures`              | Tool signatures in the current Step (stall window)                |
-| `stall_injected`                    | Give-up prompt injected (once per Step)                           |
+| Field                               | Meaning                                                            |
+| ----------------------------------- | ------------------------------------------------------------------ |
+| `step_index`                        | Global step counter                                                |
+| `decomposition_done`                | The first decompose decision already ran (re-entry guard)          |
+| `open_step_index`                   | `step_index` of the opened Step (graph node / intro de-dup mark)   |
+| `current_phase` / `current_step_id` | The active DAG node                                                |
+| `plan` / `completed_step_ids`       | The task DAG + progress                                            |
+| `step_tool_signatures`              | Tool signatures in the current Step (stall window)                 |
+| `stall_injected`                    | Give-up prompt injected (once per Step)                            |
 | `tool_error_hints`                  | Hard ERROR tool results seen in this Step (retry->revise guidance) |
-| `last_summary`                      | Subject-predicate summary of the previous Step                    |
-| `tokens`                            | Real API token accounting (compression trigger)                   |
+| `last_summary`                      | Subject-predicate summary of the previous Step                     |
+| `tokens`                            | Real API token accounting (compression trigger)                    |
 | `exec_finished`                     | Strategy done calling tools -> iteration loop ends                 |
-| `step_started_ts`                   | Wall-clock start of the Step (token-budget window anchor)         |
+| `step_started_ts`                   | Wall-clock start of the Step (token-budget window anchor)          |
 
 ## Stall Protection
 
@@ -147,10 +147,14 @@ The agent can revise the plan mid-run: `replan` (replace DAG), `mark_done`,
 `add_step`, `remove_step`. Each revision bumps `plan_revision`; execution stays
 linear (the DAG is a semantic layer, not a parallel graph).
 
-## Peer Messages
+## Interaction Messages
 
-`intro_step` drains the reverse stream (`send_to_producer`) and appends
-`[peer message]` user messages — see [Suspend & Resume](suspend.md).
+`STEP_PREPARE` drains the inbox at a Step boundary
+(`NATIVE_IF(INBOX_PENDING, STEP_INBOX_DRAIN)`), and the iteration body drains
+again before every `STEP_EXEC` round, so an offered message is visible between
+tool rounds. Messages are plain `user` messages — no marker — and the legacy
+`send_to_producer` items are forwarded into the same inbox backlog. See
+[Suspend & Resume](suspend.md).
 
 ## Next
 
