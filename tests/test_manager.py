@@ -306,7 +306,9 @@ class TestCompositeToolsManager:
     def test_layered_lookup_and_precedence(self):
         base = MultiToolsManager()
         overlay = MultiToolsManager()
-        base_shared = _make_tool_data("shared", description="base", concurrency_safe=True)
+        base_shared = _make_tool_data(
+            "shared", description="base", concurrency_safe=True
+        )
         overlay_shared = _make_tool_data(
             "shared", description="overlay", concurrency_safe=False
         )

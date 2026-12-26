@@ -39,7 +39,7 @@ await chat.interaction.revoke(result.handle.id)
 ## 3. 停止
 
 ```python
-await chat.interaction.request_stop("graceful")   # 仅 step 工作流
+await chat.interaction.request_stop("graceful")  # 仅 step 工作流
 await chat.interaction.request_stop("immediate")  # 任意工作流
 ```
 

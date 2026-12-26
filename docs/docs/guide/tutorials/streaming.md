@@ -87,10 +87,12 @@ Mid-turn input is a first-class session operation, not a side band of the
 output stream. Every running `ChatObject` exposes an interaction inbox:
 
 ```python
-handle = (await chat.interaction.offer(
-    "IMPORTANT: end your final answer with the exact line: [inbox-acked]",
-    metadata={"channel": "ui"},
-)).handle
+handle = (
+    await chat.interaction.offer(
+        "IMPORTANT: end your final answer with the exact line: [inbox-acked]",
+        metadata={"channel": "ui"},
+    )
+).handle
 
 # Withdraw it while it is still pending.
 await chat.interaction.revoke(handle.id)
@@ -111,7 +113,9 @@ await chat.interaction.revoke(handle.id)
 Use `request_stop()` to end the turn:
 
 ```python
-await chat.interaction.request_stop("graceful")   # park at a Step boundary, then wind down
+await chat.interaction.request_stop(
+    "graceful"
+)  # park at a Step boundary, then wind down
 await chat.interaction.request_stop("immediate")  # cancel the turn task
 ```
 

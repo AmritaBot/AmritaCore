@@ -436,7 +436,9 @@ class MultiClientManager:
     async def __aenter__(self) -> Self:
         return self
 
-    async def __aexit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
+    async def __aexit__(
+        self, exc_type: object, exc_val: object, exc_tb: object
+    ) -> None:
         await self.aclose()
 
     def get_client_by_script(self, server_script: MCPServerInput) -> MCPClient:
@@ -501,7 +503,9 @@ class MultiClientManager:
     ) -> MCPClient:
         """Register and load a single MCP server spec, URL, transport, or client."""
         client = (
-            server if isinstance(server, MCPClient) else self.get_client_by_script(server)
+            server
+            if isinstance(server, MCPClient)
+            else self.get_client_by_script(server)
         )
         async with self._lock:
             await self.load_client(client, fail_then_raise=fail_then_raise)
@@ -521,9 +525,7 @@ class MultiClientManager:
                     self.reversed_remappings.pop(remap, None)
         await self.load_client(client)
 
-    async def initialize_scripts_all(
-        self, scripts: Iterable[MCPServerInput]
-    ) -> Self:
+    async def initialize_scripts_all(self, scripts: Iterable[MCPServerInput]) -> Self:
         for script in scripts:
             await self.initialize_this(script)
         return self
@@ -546,7 +548,9 @@ class MultiClientManager:
                 self.clients.append(client)
         return self
 
-    async def load_client(self, client: MCPClient, fail_then_raise: bool = True) -> None:
+    async def load_client(
+        self, client: MCPClient, fail_then_raise: bool = True
+    ) -> None:
         try:
             tools_remapping_tmp: dict[str, str] = {}
             reversed_remappings_tmp: dict[str, str] = {}
@@ -570,9 +574,7 @@ class MultiClientManager:
                 name_to_clients_tmp[tool.function.name] = client
                 origin_name = tool.function.name
                 if tm.has_tool(origin_name):
-                    remapped_name = (
-                        f"referred_{random.randint(1, 100)}_{origin_name}"
-                    )
+                    remapped_name = f"referred_{random.randint(1, 100)}_{origin_name}"
                     logger.warning(
                         f"Tool already exists: {origin_name}, it will be remapped to: {remapped_name}"
                     )

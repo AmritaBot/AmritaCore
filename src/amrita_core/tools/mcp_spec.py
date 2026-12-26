@@ -108,7 +108,9 @@ class MCPServerSpec(BaseModel):
                 raise ValueError("stdio transport requires a non-empty 'command'")
         elif self.transport in ("streamable", "sse"):
             if not self.url:
-                raise ValueError(f"{self.transport} transport requires a non-empty 'url'")
+                raise ValueError(
+                    f"{self.transport} transport requires a non-empty 'url'"
+                )
         else:
             has_url = bool(self.url)
             has_cmd = bool(self.command)

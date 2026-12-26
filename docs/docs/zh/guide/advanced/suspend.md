@@ -47,7 +47,7 @@ provider payload，也不会被持久化）：
 
 ```python
 result = await chat.interaction.offer("look at the second page too")
-await chat.interaction.revoke(result.handle.id)   # 仅 pending 时有效
+await chat.interaction.revoke(result.handle.id)  # 仅 pending 时有效
 ```
 
 - **`begin()` 之前** offer -> 首个 Step 边界可见

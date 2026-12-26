@@ -427,9 +427,7 @@ class InteractionInbox:
                 latency=latency,
             )
         if parked:
-            return StopResult(
-                accepted=True, mode=mode, parked=True, latency=latency
-            )
+            return StopResult(accepted=True, mode=mode, parked=True, latency=latency)
         if self._finished:
             return StopResult(
                 accepted=True, mode=mode, reason="turn_finished", latency=latency
@@ -482,9 +480,7 @@ class InteractionInbox:
             self._graceful_timeout if timeout is None else max(timeout, 0.0)
         )
         waiter = asyncio.create_task(
-            self._stream.wait_to_suspend(
-                *self.spec.points, timeout=effective_timeout
-            ),
+            self._stream.wait_to_suspend(*self.spec.points, timeout=effective_timeout),
             name=f"amrita-stop:{self._session_id}",
         )
         self._waiter = waiter

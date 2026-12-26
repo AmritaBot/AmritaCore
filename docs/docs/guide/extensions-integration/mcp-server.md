@@ -43,6 +43,7 @@ Examples:
 
 ```python
 "path/to/filesystem-server.py"  # stdio (file path)
+
 'stdio://["uvx","mcp-server-git"]'  # stdio (command)
 "streamable+http://mcp.example.com/mcp"  # Streamable HTTP
 "sse+http://mcp.example.com/sse"  # HTTP + SSE (legacy)
@@ -98,7 +99,11 @@ from amrita_core import ClientManager, MCPServerSpec
 manager = ClientManager()  # singleton bound to global ToolsManager
 
 # Register and connect immediately.
-await manager.register(MCPServerSpec(name="local", transport="stdio", command="python", args=["path/to/server.py"]))
+await manager.register(
+    MCPServerSpec(
+        name="local", transport="stdio", command="python", args=["path/to/server.py"]
+    )
+)
 
 # Or in bulk (fails per-server without raising for the rest).
 await manager.initialize_scripts_all(

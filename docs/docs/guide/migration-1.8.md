@@ -41,7 +41,7 @@ is not visible to the model.
 ## 3. Stopping
 
 ```python
-await chat.interaction.request_stop("graceful")   # step workflow only
+await chat.interaction.request_stop("graceful")  # step workflow only
 await chat.interaction.request_stop("immediate")  # any workflow
 ```
 

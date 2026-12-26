@@ -42,6 +42,7 @@ spec = MCPServerSpec(
 
 ```python
 "path/to/filesystem-server.py"  # stdio（文件路径）
+
 'stdio://["uvx","mcp-server-git"]'  # stdio（命令）
 "streamable+http://mcp.example.com/mcp"  # Streamable HTTP
 "sse+http://mcp.example.com/sse"  # HTTP + SSE（旧版）
@@ -96,7 +97,11 @@ from amrita_core import ClientManager, MCPServerSpec
 manager = ClientManager()  # 绑定全局 ToolsManager 的单例
 
 # 立即注册并连接。
-await manager.register(MCPServerSpec(name="local", transport="stdio", command="python", args=["path/to/server.py"]))
+await manager.register(
+    MCPServerSpec(
+        name="local", transport="stdio", command="python", args=["path/to/server.py"]
+    )
+)
 
 # 或批量（单个失败不影响其余）。
 await manager.initialize_scripts_all(

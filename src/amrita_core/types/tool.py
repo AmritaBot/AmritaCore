@@ -111,9 +111,7 @@ def content_text(
                     else ""
                 )
                 parts.append(
-                    placeholder.format(
-                        label=block_label_of_type(item_type, file_name)
-                    )
+                    placeholder.format(label=block_label_of_type(item_type, file_name))
                 )
         else:
             parts.append(placeholder.format(label=block_label(block)))

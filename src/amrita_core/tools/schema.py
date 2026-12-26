@@ -218,7 +218,10 @@ def python_type_to_property_schema(
             if item_type is Any or item_type is object:
                 raise ValueError("List elements cannot be Any or object type")
 
-            if hasattr(item_type, "__origin__") and get_origin(item_type) in (list, dict):
+            if hasattr(item_type, "__origin__") and get_origin(item_type) in (
+                list,
+                dict,
+            ):
                 raise ValueError(
                     "Nested containers are not allowed. Use Pydantic models for "
                     "complex nested structures."
@@ -542,9 +545,7 @@ def _annotation_for(prop: FunctionPropertySchema) -> Any:
             parts.append(_object_annotation(prop))
         elif json_type == "array":
             parts.append(
-                list[Any]
-                if prop.items is None
-                else list[_annotation_for(prop.items)]
+                list[Any] if prop.items is None else list[_annotation_for(prop.items)]
             )
         else:
             parts.append(_JSON_SCALAR_TYPES.get(json_type, Any))

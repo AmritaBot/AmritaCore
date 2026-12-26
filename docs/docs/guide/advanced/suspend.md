@@ -51,7 +51,7 @@ persisted memory):
 
 ```python
 result = await chat.interaction.offer("look at the second page too")
-await chat.interaction.revoke(result.handle.id)   # only while pending
+await chat.interaction.revoke(result.handle.id)  # only while pending
 ```
 
 - offered **before `begin()`** -> visible at the first Step boundary

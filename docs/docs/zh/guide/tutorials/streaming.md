@@ -85,10 +85,12 @@ stream = SuspendObjectStream(callback=on_chunk)
 都暴露一个交互收件箱：
 
 ```python
-handle = (await chat.interaction.offer(
-    "IMPORTANT: end your final answer with the exact line: [inbox-acked]",
-    metadata={"channel": "ui"},
-)).handle
+handle = (
+    await chat.interaction.offer(
+        "IMPORTANT: end your final answer with the exact line: [inbox-acked]",
+        metadata={"channel": "ui"},
+    )
+).handle
 
 # 仍处于 pending 时可以撤回。
 await chat.interaction.revoke(handle.id)
@@ -107,7 +109,7 @@ await chat.interaction.revoke(handle.id)
 结束本轮使用 `request_stop()`：
 
 ```python
-await chat.interaction.request_stop("graceful")   # 停在 Step 边界后收尾
+await chat.interaction.request_stop("graceful")  # 停在 Step 边界后收尾
 await chat.interaction.request_stop("immediate")  # 直接取消任务
 ```
 

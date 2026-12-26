@@ -176,6 +176,7 @@ class TestMCPServerSpec:
     def test_streamable_spec_with_secret_bearer_and_headers(self):
         def factory(**_kwargs):
             return None
+
         spec = MCPServerSpec(
             name="crm",
             transport="streamable",
