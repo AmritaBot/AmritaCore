@@ -75,11 +75,11 @@ call tools and even revise its own plan — you must **explicitly pass the
 step-loop workflow**:
 
 ```python
-from amrita_core.chatmanager import _step_workflow_rendered
+from amrita_core.chatmanager import step_workflow_rendered
 
     chat = agent.get_chatobject(
         "What is the capital of France?",
-        workflow=_step_workflow_rendered,
+        workflow=step_workflow_rendered,
     )
     async with chat.begin():
         async for msg in chat.io_stream.get_response_generator():
@@ -103,14 +103,14 @@ the text — see [Streaming and Callbacks](streaming.md) for the full list.
 > **Why explicit?** The simple workflow is the default so that a bare
 > `get_chatobject()` always "just works" for plain conversations. The Step
 > loop trades simplicity for plan-driven autonomy — pass
-> `workflow=_step_workflow_rendered` whenever you want that.
+> `workflow=step_workflow_rendered` whenever you want that.
 
 ## What Just Happened
 
 - `minimal_init()` + `create_agent()` -> ready to talk
 - `ChatObject` = one dialogue: workflow + stream + session
 - Default workflow = simple chat (one call, one answer)
-- Step loop requires `workflow=_step_workflow_rendered` explicitly
+- Step loop requires `workflow=step_workflow_rendered` explicitly
 
 ## Next
 

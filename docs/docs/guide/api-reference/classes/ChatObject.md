@@ -12,6 +12,10 @@ The ChatObject class is the primary interface for conversations with the AI. It 
 ### State & Backend
 
 - `slot` ([BackendSlots](BackendSlots.md)): Backend slots providing memory and ability backends (delegates to `_di_ability.slot`)
+- `ability` ([AbilityContext](AbilityContext.md) | None): Runtime ability context (tools, presets, MCP clients) for this turn (delegates to `_di_ability.ability`)
+- `run_state` ([AgentRunState](AgentRunState.md) | None): Current step-level run state for the agent loop, if initialized (delegates to `_di_loop.run_state`)
+- `usage` ([SessionUsageProxy](SessionUsageProxy.md) | None): Per-session usage accounting proxy, if attached (delegates to `_di_resp.usage`)
+- `response` (UniResponse | None): Final or latest model response recorded for this turn (delegates to `_di_resp.response`, settable)
 
 ### Timing
 
@@ -47,7 +51,7 @@ The ChatObject class is the primary interface for conversations with the AI. It 
 >
 > - `user_message` — removed; use `Message(role="user", content=chat_obj.user_input)` instead
 > - `context_wrap` — moved to `_di_working.context_wrap` (internal)
-> - `response` — moved to `_di_resp.response` (internal)
+> - `response` — backed by `_di_resp.response` (re-exposed as a public property in v1.8.0)
 > - `extra_usage` — moved to `_di_resp.extra_usage` (internal)
 > - `_bke_opt` — moved to `_di_opt` (internal)
 

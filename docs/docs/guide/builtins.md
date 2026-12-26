@@ -65,4 +65,4 @@ Pre-composed pipelines in `amrita_core.builtins.workflows`
 > `workflow=None` (the `ChatObject` default) resolves to the **simple chat**
 > pipeline. The step-driven family runs only when you pass it explicitly —
 > e.g. `get_chatobject(..., workflow=SIMPLE_STEP_REACT)` or
-> `workflow=_step_workflow_rendered` (see [The Step Loop](advanced/step-loop.md)).
+> `workflow=step_workflow_rendered` (see [The Step Loop](advanced/step-loop.md)).

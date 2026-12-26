@@ -12,10 +12,10 @@ loop** on its agent branch (one `single_execute` per round, no decomposition).
 Enable the Step loop by passing the step-loop workflow explicitly:
 
 ```python
-from amrita_core.chatmanager import _step_workflow_rendered
+from amrita_core.chatmanager import step_workflow_rendered
 
 chat = agent.get_chatobject(
-    "Plan and run the migration", workflow=_step_workflow_rendered
+    "Plan and run the migration", workflow=step_workflow_rendered
 )
 ```
 

@@ -61,18 +61,18 @@ agent-category take the `RUN_INLINE_STRATEGY` branch instead. Both
 matchers) and `_post_runner` are part of this default shell.
 
 For the built-in **step-driven ReAct loop** (decompose -> Step -> summarize, with
-`update_step` plan revision), pass `_step_workflow_rendered` — the same shell
+`update_step` plan revision), pass `step_workflow_rendered` — the same shell
 with `STEP_AGENT_BLOCK` in place of `AGENT_BLOCK`:
 
 ```python
-from amrita_core.chatmanager import _step_workflow_rendered
+from amrita_core.chatmanager import step_workflow_rendered
 from amrita_core.builtins.workflows import SIMPLE_STEP_REACT, SIMPLE_CHAT
 
 # Default: full shell + legacy single-call agent loop
 chat = ChatObject(train=..., user_input=..., session_id="s1")
 
 # Native step loop: same shell, STEP_AGENT_BLOCK
-chat = ChatObject(..., workflow=_step_workflow_rendered)
+chat = ChatObject(..., workflow=step_workflow_rendered)
 
 # Pre-composed pipelines from amrita_core.builtins.workflows
 chat = ChatObject(..., workflow=SIMPLE_CHAT)  # no agent branch: one LLM call

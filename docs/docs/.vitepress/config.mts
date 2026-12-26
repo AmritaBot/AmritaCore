@@ -358,6 +358,10 @@ export default withMermaid({
                 link: "/guide/api-reference/classes/ClientManager",
               },
               {
+                text: "CompositeToolsManager",
+                link: "/guide/api-reference/classes/CompositeToolsManager",
+              },
+              {
                 text: "CompletionEvent",
                 link: "/guide/api-reference/classes/CompletionEvent",
               },
@@ -404,6 +408,10 @@ export default withMermaid({
               {
                 text: "MCPClient",
                 link: "/guide/api-reference/classes/MCPClient",
+              },
+              {
+                text: "MCPServerSpec",
+                link: "/guide/api-reference/classes/MCPServerSpec",
               },
               {
                 text: "MemoryBackend",
@@ -742,6 +750,10 @@ export default withMermaid({
                 link: "/zh/guide/api-reference/classes/ClientManager",
               },
               {
+                text: "CompositeToolsManager",
+                link: "/zh/guide/api-reference/classes/CompositeToolsManager",
+              },
+              {
                 text: "CompletionEvent",
                 link: "/zh/guide/api-reference/classes/CompletionEvent",
               },
@@ -788,6 +800,10 @@ export default withMermaid({
               {
                 text: "MCPClient",
                 link: "/zh/guide/api-reference/classes/MCPClient",
+              },
+              {
+                text: "MCPServerSpec",
+                link: "/zh/guide/api-reference/classes/MCPServerSpec",
               },
               {
                 text: "MemoryBackend",

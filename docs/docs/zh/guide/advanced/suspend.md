@@ -84,4 +84,4 @@ resume 后停止标志使条件返回 `False`，因此本轮在收尾后结束�
 
 ## 下一步
 
-[Step 循环](step-loop.md)——内置 Step 驱动 ReAct 循环（显式启用：传 `workflow=_step_workflow_rendered`）。
+[Step 循环](step-loop.md)——内置 Step 驱动 ReAct 循环（显式启用：传 `workflow=step_workflow_rendered`）。

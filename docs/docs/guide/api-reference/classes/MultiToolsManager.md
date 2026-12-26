@@ -6,6 +6,10 @@ The MultiToolsManager class manages multiple tool registrations and lookups.
 
 MultiToolsManager provides a registry of tools keyed by function name, with support for enabling/disabling tools and conditional activation via `enable_if`. `ToolsManager` is the singleton subclass used by default.
 
+## Properties
+
+- `disabled_tools` (frozenset[str]): Read-only view of currently disabled tool names
+
 ## Methods
 
 - `has_tool(name: str) -> bool`: Whether a tool is registered and not disabled
@@ -20,6 +24,7 @@ MultiToolsManager provides a registry of tools keyed by function name, with supp
 - `enable_tool(name: str) -> None`: Re-enable a disabled tool
 - `disable_tool(name: str) -> None`: Disable a tool; raises `ValueError` if it does not exist
 - `get_disabled_tools() -> list[str]`: Names of disabled tools
+- `clear() -> None`: Remove all registered tools and reset disabled tool state
 - `is_concurrency_safe(name: str, arguments: dict[str, Any]) -> bool`: Tell whether one call may overlap its siblings in the same tool round. It reads the registry directly instead of going through `get_tool`, so `enable_if` is not evaluated a second time; an unregistered or disabled tool reports `False`, which makes the scheduler isolate the call.
 
 ## Example

@@ -64,7 +64,7 @@ async with chat.begin():
 | `reasoning_chunk` | `cot_chunk`          | thinking 模式推理流式输出                           |
 
 > `step` 元数据只在 **step 循环工作流** 激活时存在
-> （`get_chatobject(..., workflow=_step_workflow_rendered)`）；默认的
+> （`get_chatobject(..., workflow=step_workflow_rendered)`）；默认的
 > 简单对话工作流从不发出它。
 
 ## 3. 基于回调的消费

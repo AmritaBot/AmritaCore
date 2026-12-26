@@ -60,7 +60,7 @@ intro_step -> [NATIVE_WHILE: single_execute -> after_iteration] -> leave_step
 > 只在 **step 循环工作流** 激活时才运行。`ChatObject` 默认使用
 > `_workflow_rendered`，其 agent 分支是**传统单调用循环**（`AGENT_BLOCK`）——
 > 每轮一次 `single_execute`、不做 DAG 分解；传入
-> `workflow=_step_workflow_rendered`
+> `workflow=step_workflow_rendered`
 > （或 `SIMPLE_STEP_REACT`）即可启用上面的循环。见
 > [ChatObject](chat-object.md) 与 [进阶 -> Step 循环](../advanced/step-loop.md)。
 

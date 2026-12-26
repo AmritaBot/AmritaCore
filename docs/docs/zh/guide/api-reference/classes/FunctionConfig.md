@@ -11,12 +11,10 @@ FunctionConfig 类定义 Agent 运行时的功能行为配置。
 - `validate_tool_arguments` (bool)：默认 `True`。是否在工具运行前，把模型产生的参数与工具的参 schema 做校验。校验失败会以 `ERR:` 工具结果回传给模型，让它自行纠正；关闭则原样传递参数
 - `agent_step_token_budget` (int)：默认 `-1`。内置 step 循环的每 Step prompt-token 预算（`<= 0` = 禁用，即不限）。当该 Step 累计 prompt token 达到预算时，迭代循环停止
 - `agent_middle_message` (bool)：默认 `True`。是否允许 Agent 在工具调用期间向用户发送中间消息
-- `agent_mcp_client_enable` (bool)：默认 `False`。是否启用 MCP 客户端
-- `agent_mcp_server_scripts` (list[str])：默认 `[]`。MCP 服务器脚本列表
 
 ## 描述
 
-FunctionConfig 类继承自 BaseModel，通过 `AmritaConfig.function_config` 公开。它控制 agent 的运行时行为：上下文使用、工具调用限制和 MCP 客户端集成。
+FunctionConfig 类继承自 BaseModel，通过 `AmritaConfig.function_config` 公开。它控制 agent 的运行时行为：上下文使用、工具调用限制、参数校验与步级预算。
 
 ## 示例
 
@@ -26,7 +24,6 @@ from amrita_core.config import FunctionConfig
 func_config = FunctionConfig(
     agent_tool_call_limit=5,
     agent_tool_parallel_limit=4,
-    agent_mcp_client_enable=True,
-    agent_mcp_server_scripts=["path/to/mcp_server.py"],
+    validate_tool_arguments=True,
 )
 ```

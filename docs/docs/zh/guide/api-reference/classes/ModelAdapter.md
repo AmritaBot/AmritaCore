@@ -467,3 +467,7 @@ class CustomAdapter(ModelAdapter):
 
 - `ValueError` - 若已注册相同协议的适配器且 `__override__` 为 `False`。
 - `TypeError` - 若协议不是字符串或字符串元组。
+
+#### clear()
+
+清空所有已注册的适配器类。

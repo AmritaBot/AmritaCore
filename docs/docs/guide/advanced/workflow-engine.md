@@ -4,7 +4,7 @@
 
 Every `ChatObject` runs a pre-compiled workflow. The **default** pipeline is
 the simple chat one (one LLM call, no decomposition); the step-driven variant
-is opted into by passing `workflow=_step_workflow_rendered` (or
+is opted into by passing `workflow=step_workflow_rendered` (or
 `SIMPLE_STEP_REACT`). Both share the same outer shell:
 
 ```mermaid
@@ -106,7 +106,7 @@ per family:
 
 `ChatObject(workflow=...)` accepts any rendered graph; `workflow` and
 `archived_nodes` are mutually exclusive. The default `workflow=None` resolves
-to the simple chat pipeline — pass `_step_workflow_rendered` (from
+to the simple chat pipeline — pass `step_workflow_rendered` (from
 `amrita_core.chatmanager`) for the step-driven loop, or use `SIMPLE_STEP_REACT`
 for the full pipeline in one object.
 

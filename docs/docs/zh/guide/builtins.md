@@ -61,4 +61,4 @@
 
 > `workflow=None`（`ChatObject` 默认）解析为**简单对话**管线。Step 驱动系列
 > 只在显式传入时运行——例如 `get_chatobject(..., workflow=SIMPLE_STEP_REACT)`
-> 或 `workflow=_step_workflow_rendered`（见 [Step 循环](advanced/step-loop.md)）。
+> 或 `workflow=step_workflow_rendered`（见 [Step 循环](advanced/step-loop.md)）。

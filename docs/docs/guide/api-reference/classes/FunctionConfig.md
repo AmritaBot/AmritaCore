@@ -11,12 +11,10 @@ The FunctionConfig class defines functional behavior configuration for the Agent
 - `validate_tool_arguments` (bool): Default `True`. Whether to check the arguments the model produced against each tool's parameter schema before the tool runs. A failed check is returned to the model as an `ERR:` tool result, which lets it correct the call; disable to pass arguments through untouched
 - `agent_step_token_budget` (int): Default `-1`. Per-Step prompt-token budget for the built-in step loop (`<= 0` = disabled, i.e. unlimited). When the Step's accumulated prompt tokens reach this budget, the iteration loop stops
 - `agent_middle_message` (bool): Default `True`. Whether to allow Agent to send intermediate messages to users during tool calling
-- `agent_mcp_client_enable` (bool): Default `False`. Whether to enable MCP client
-- `agent_mcp_server_scripts` (list[str]): Default `[]`. List of MCP server scripts
 
 ## Description
 
-The FunctionConfig class inherits from BaseModel and is exposed as `AmritaConfig.function_config`. It controls runtime behavior of the agent: context usage, tool call limits, and MCP client integration.
+The FunctionConfig class inherits from BaseModel and is exposed as `AmritaConfig.function_config`. It controls runtime behavior of the agent: context usage, tool call limits, argument validation, and step budgets.
 
 ## Example
 
@@ -26,7 +24,6 @@ from amrita_core.config import FunctionConfig
 func_config = FunctionConfig(
     agent_tool_call_limit=5,
     agent_tool_parallel_limit=4,
-    agent_mcp_client_enable=True,
-    agent_mcp_server_scripts=["path/to/mcp_server.py"],
+    validate_tool_arguments=True,
 )
 ```

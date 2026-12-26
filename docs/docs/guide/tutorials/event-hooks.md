@@ -73,7 +73,7 @@ async def on_step_intro(event):
 | `agent.tool_return`    | `result`, `skip_append`            | After a regular tool returns   |
 
 > The `agent.step_*` events require the **step-loop workflow**
-> (`get_chatobject(..., workflow=_step_workflow_rendered)`); the default
+> (`get_chatobject(..., workflow=step_workflow_rendered)`); the default
 > simple-chat workflow does not raise them.
 
 Handlers can **mutate the event** and the lifecycle hook reads the values back;

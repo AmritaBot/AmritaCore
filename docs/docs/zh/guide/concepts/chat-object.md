@@ -58,18 +58,18 @@ COMMIT_MEMORY`
 和 `_post_runner` 都属于这个默认外壳。
 
 要运行内置的 **Step 驱动 ReAct 循环**（decompose -> Step -> summarize、
-`update_step` 计划修订），请传入 `_step_workflow_rendered`——同一外壳，
+`update_step` 计划修订），请传入 `step_workflow_rendered`——同一外壳，
 只是把 `AGENT_BLOCK` 换成 `STEP_AGENT_BLOCK`：
 
 ```python
-from amrita_core.chatmanager import _step_workflow_rendered
+from amrita_core.chatmanager import step_workflow_rendered
 from amrita_core.builtins.workflows import SIMPLE_STEP_REACT, SIMPLE_CHAT
 
 # 默认：完整外壳 + 传统单调用 agent 循环
 chat = ChatObject(train=..., user_input=..., session_id="s1")
 
 # 原生 Step 循环：同一外壳，STEP_AGENT_BLOCK
-chat = ChatObject(..., workflow=_step_workflow_rendered)
+chat = ChatObject(..., workflow=step_workflow_rendered)
 
 # amrita_core.builtins.workflows 中的预组合管线
 chat = ChatObject(..., workflow=SIMPLE_CHAT)  # 无 agent 分支：一次 LLM 调用

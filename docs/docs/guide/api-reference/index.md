@@ -6,7 +6,7 @@ This reference is organized by functional module. Each entry links to the class 
 
 ### `load_amrita()`
 
-The `load_amrita()` function asynchronously loads MCP clients when MCP is enabled in the configuration. Adapters are already registered at import time — `load_amrita()` does not load them.
+The `load_amrita()` function initializes built-in AmritaCore components. Adapters are already registered at import time, and MCP clients are now managed explicitly via `MultiClientManager` / `ClientManager`.
 
 ```python
 import asyncio
@@ -24,11 +24,11 @@ asyncio.run(main())
 
 - No longer requires `init()` to be called first (since v0.9.0rc1)
 - Should be called after `set_config()` if custom configuration is used
-- When MCP is enabled, it's required to call `load_amrita()`
+- MCP servers are no longer auto-started from `FunctionConfig`; use `MultiClientManager` or `ClientManager` directly
 
 ### `minimal_init()`
 
-The `minimal_init()` function performs minimal initialization: it applies the config and loads MCP clients if enabled. Adapters are already registered at import time.
+The `minimal_init()` function performs minimal initialization: it applies the config and initializes built-in components. Adapters are already registered at import time.
 
 ```python
 from amrita_core import minimal_init
@@ -110,7 +110,7 @@ agent = create_agent(
 | Class                                               | Description                                                                     |
 | --------------------------------------------------- | ------------------------------------------------------------------------------- |
 | [AmritaConfig](classes/AmritaConfig.md)             | Central configuration object (function_config / llm / cookie / builtin)         |
-| [FunctionConfig](classes/FunctionConfig.md)         | Functional behavior: context, tool call limit, argument validation, MCP client  |
+| [FunctionConfig](classes/FunctionConfig.md)         | Functional behavior: context, tool call limit, argument validation, step budget |
 | [LLMConfig](classes/LLMConfig.md)                   | LLM behavior: token limits, retries, fallbacks, history compaction              |
 | [BuiltinAgentConfig](classes/BuiltinAgentConfig.md) | Built-in agent strategy: tool-calling mode, thought mode, stall detection       |
 
@@ -143,9 +143,11 @@ agent = create_agent(
 | [ToolData](classes/ToolData.md)                                 | Data model for registering tools (metadata + implementation) |
 | [ToolContext](classes/ToolContext.md)                           | Context passed to tool functions during execution            |
 | [MultiToolsManager](classes/MultiToolsManager.md)               | Multi-instance tool registry with enable/disable support     |
+| [CompositeToolsManager](classes/CompositeToolsManager.md)       | Read-only layered view over multiple tool managers           |
+| [MCPServerSpec](classes/MCPServerSpec.md)                       | Structured configuration for a single MCP server connection  |
 | [MCPClient](classes/MCPClient.md)                               | MCP client for connecting to MCP servers                     |
-| [ClientManager](classes/ClientManager.md)                       | Manages a single MCP client                                  |
-| [MultiClientManager](classes/MultiClientManager.md)             | Manages multiple MCP clients                                 |
+| [ClientManager](classes/ClientManager.md)                       | Global singleton MCP client manager bound to `ToolsManager`  |
+| [MultiClientManager](classes/MultiClientManager.md)             | Isolated manager for multiple MCP clients                    |
 
 The schema layer behind those models lives in `amrita_core.tools.schema`. It has
 two orthogonal directions — projection turns Python into a schema, compilation

@@ -10,9 +10,9 @@ Step 循环是**显式启用**的——默认的 `ChatObject` 工作流
 循环**（每轮一次 `single_execute`，不分解）。传入 step 循环工作流即可启用：
 
 ```python
-from amrita_core.chatmanager import _step_workflow_rendered
+from amrita_core.chatmanager import step_workflow_rendered
 
-chat = agent.get_chatobject("规划并执行迁移", workflow=_step_workflow_rendered)
+chat = agent.get_chatobject("规划并执行迁移", workflow=step_workflow_rendered)
 ```
 
 或使用完整预组合管线：

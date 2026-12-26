@@ -6,7 +6,7 @@
 
 ### `load_amrita()`
 
-`load_amrita()` 函数在配置中启用 MCP 时异步加载 MCP 客户端。适配器在导入时已注册——`load_amrita()` 不会加载它们。
+`load_amrita()` 函数初始化 AmritaCore 内置组件。适配器在导入时已注册，MCP 客户端改为通过 `MultiClientManager` / `ClientManager` 显式管理。
 
 ```python
 import asyncio
@@ -24,11 +24,11 @@ asyncio.run(main())
 
 - 自 v0.9.0rc1 起不再需要先调用 `init()`
 - 如果使用自定义配置，应在 `set_config()` 之后调用
-- 启用 MCP 时，必须调用 `load_amrita()`
+- MCP 服务器不再从 `FunctionConfig` 自动启动；请直接使用 `MultiClientManager` 或 `ClientManager`
 
 ### `minimal_init()`
 
-`minimal_init()` 函数执行最小初始化：应用配置并在启用时加载 MCP 客户端。适配器在导入时已注册。
+`minimal_init()` 函数执行最小初始化：应用配置并初始化内置组件。适配器在导入时已注册。
 
 ```python
 from amrita_core import minimal_init
@@ -115,7 +115,7 @@ agent = create_agent(
 | 类                                                  | 描述                                                     |
 | --------------------------------------------------- | -------------------------------------------------------- |
 | [AmritaConfig](classes/AmritaConfig.md)             | 中央配置对象（function_config / llm / cookie / builtin） |
-| [FunctionConfig](classes/FunctionConfig.md)         | 功能行为：上下文、工具调用上限、参数校验、MCP 客户端     |
+| [FunctionConfig](classes/FunctionConfig.md)         | 功能行为：上下文、工具调用上限、参数校验、步级预算       |
 | [LLMConfig](classes/LLMConfig.md)                   | LLM 行为：token 限制、重试、回退、历史压缩               |
 | [BuiltinAgentConfig](classes/BuiltinAgentConfig.md) | 内置 agent 策略：工具调用模式、思考模式、停滞检测        |
 
@@ -149,9 +149,11 @@ agent = create_agent(
 | [ToolData](classes/ToolData.md)                                 | 注册工具的数据模型（元数据 + 实现）            |
 | [ToolContext](classes/ToolContext.md)                           | 工具函数执行期间传入的上下文                   |
 | [MultiToolsManager](classes/MultiToolsManager.md)               | 支持启停的多实例工具注册表                     |
+| [CompositeToolsManager](classes/CompositeToolsManager.md)       | 叠加多个工具管理器的只读分层视图               |
+| [MCPServerSpec](classes/MCPServerSpec.md)                       | 单个 MCP 服务器连接的结构化配置                |
 | [MCPClient](classes/MCPClient.md)                               | 用于连接 MCP 服务器的 MCP 客户端               |
-| [ClientManager](classes/ClientManager.md)                       | 管理单个 MCP 客户端                            |
-| [MultiClientManager](classes/MultiClientManager.md)             | 管理多个 MCP 客户端                            |
+| [ClientManager](classes/ClientManager.md)                       | 绑定全局 `ToolsManager` 的单例 MCP 客户端管理器 |
+| [MultiClientManager](classes/MultiClientManager.md)             | 隔离式多 MCP 客户端管理器                      |
 
 这些模型背后的 schema 层位于 `amrita_core.tools.schema`。它有两条正交的轴：投影（projection）把 Python 变成模式，编译（compilation）把模式变回用于校验调用的验证器：
 

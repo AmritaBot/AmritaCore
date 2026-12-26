@@ -70,7 +70,7 @@ async def on_step_intro(event):
 | `agent.tool_return`    | `result`、`skip_append`            | 常规工具返回后        |
 
 > `agent.step_*` 事件要求 **step 循环工作流**
-> （`get_chatobject(..., workflow=_step_workflow_rendered)`）；默认的
+> （`get_chatobject(..., workflow=step_workflow_rendered)`）；默认的
 > 简单对话工作流不会触发它们。
 
 handler 可以**修改事件**，生命周期钩子读回修改后的值；也可以抛

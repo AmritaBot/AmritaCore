@@ -12,6 +12,10 @@ ChatObject 类是与 AI 对话的主要接口。它通过 `io_stream` 属性使�
 ### 状态与后端
 
 - `slot` ([BackendSlots](BackendSlots.md))：提供记忆和能力后端的后端槽位（委托到 `_di_ability.slot`）
+- `ability` ([AbilityContext](AbilityContext.md) | None)：本轮运行时能力上下文（工具、预设、MCP 客户端，委托到 `_di_ability.ability`）
+- `run_state` ([AgentRunState](AgentRunState.md) | None)：Agent 循环当前的步级运行状态，未初始化时为 `None`（委托到 `_di_loop.run_state`）
+- `usage` ([SessionUsageProxy](SessionUsageProxy.md) | None)：会话级用量统计代理，未挂载时为 `None`（委托到 `_di_resp.usage`）
+- `response` (UniResponse | None)：本轮记录的最终或最新模型响应（委托到 `_di_resp.response`，可设置）
 
 ### 时间
 
@@ -47,7 +51,7 @@ ChatObject 类是与 AI 对话的主要接口。它通过 `io_stream` 属性使�
 >
 > - `user_message` — 已移除；改用 `Message(role="user", content=chat_obj.user_input)`
 > - `context_wrap` — 移至 `_di_working.context_wrap`（内部）
-> - `response` — 移至 `_di_resp.response`（内部）
+> - `response` — 由 `_di_resp.response` 承载（v1.8.0 起重新以公开属性暴露）
 > - `extra_usage` — 移至 `_di_resp.extra_usage`（内部）
 > - `_bke_opt` — 移至 `_di_opt`（内部）
 
