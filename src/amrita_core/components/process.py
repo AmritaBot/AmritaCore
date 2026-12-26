@@ -219,8 +219,9 @@ async def COMMIT_MEMORY(
     conversation history survives beyond the current request. Honours
     `DatabackendOptions.skip_memory_commit` to skip persistence.
 
-    The run's billing records are folded into `mem.memory.billing` first, so
-    the default persistence path carries them for free, and then handed to
+    The run's billing records replace `mem.memory.billing` before the commit,
+    so the persisted ledger covers this run only instead of accumulating every
+    request the session ever made. The same records are then handed to
     `ability.slot.billing` for consumers that mirror them elsewhere.
 
     Context Dependencies:
@@ -241,9 +242,9 @@ async def COMMIT_MEMORY(
     """
     if mem.memory is None:
         raise RuntimeError("Memory is not set, please run `LOAD_STATE` before commit")
-    if resp.usage is not None:
-        resp.usage.flush_into(mem.memory.billing)
     if not opt.skip_memory_commit:
+        # Replace, never extend: the ledger must describe this run only.
+        mem.memory.billing = list(resp.usage.records) if resp.usage is not None else []
         await ability.slot.memory.commit_memory(meta.session_id, mem.memory)
     if resp.usage is not None and not opt.skip_billing_commit:
         await resp.usage.commit()
