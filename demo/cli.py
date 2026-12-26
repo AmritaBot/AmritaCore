@@ -103,8 +103,6 @@ async def main():
     # Load AmritaCore and set the configuration
     func = FunctionConfig(
         use_minimal_context=False,
-        # agent_mcp_client_enable=True,
-        # agent_mcp_server_scripts=[],
     )
     llm = LLMConfig(
         context_strategy="compact",

@@ -89,12 +89,6 @@ class FunctionConfig(BaseModel):
         default=True,
         description="Whether to allow Agent to send intermediate messages to users in tools calling",
     )
-    agent_mcp_client_enable: bool = Field(
-        default=False, description="Whether to enable MCP client"
-    )
-    agent_mcp_server_scripts: list[str] = Field(
-        default=[], description="List of MCP server scripts"
-    )
 
 
 class BuiltinAgentConfig(BaseModel):

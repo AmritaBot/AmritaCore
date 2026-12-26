@@ -169,6 +169,83 @@ class MultiToolsManager:
         return tool.is_concurrency_safe(arguments)
 
 
+class CompositeToolsManager(MultiToolsManager):
+    """Read-only layered view over multiple :class:`MultiToolsManager` instances.
+
+    Later managers take precedence on name collisions, matching dict overlay
+    semantics (e.g. ``CompositeToolsManager(global_tools, session_tools)``).
+    Local ``disable_tool`` / ``enable_tool`` calls mask tools on this view
+    without mutating any underlying manager.
+    """
+
+    def __init__(self, *managers: MultiToolsManager) -> None:
+        super().__init__()
+        self._managers: tuple[MultiToolsManager, ...] = managers
+
+    @property
+    def managers(self) -> tuple[MultiToolsManager, ...]:
+        return self._managers
+
+    def has_tool(self, name: str) -> bool:
+        if name in self._disabled_tools:
+            return False
+        return any(manager.has_tool(name) for manager in self._managers)
+
+    @overload
+    def get_tool(self, name: str) -> ToolData | None: ...
+    @overload
+    def get_tool(self, name: str, default: T) -> ToolData | T: ...
+    def get_tool(self, name: str, default: T | None = None) -> ToolData | T | None:
+        if name in self._disabled_tools:
+            return default
+        for manager in reversed(self._managers):
+            if manager.has_tool(name):
+                return manager.get_tool(name, default)
+        return default
+
+    def get_tools(self) -> dict[str, ToolData]:
+        merged: dict[str, ToolData] = {}
+        for manager in self._managers:
+            merged.update(manager.get_tools())
+        if self._disabled_tools:
+            for name in self._disabled_tools:
+                merged.pop(name, None)
+        return merged
+
+    def tools_meta(self) -> dict[str, ToolFunctionSchema]:
+        return {k: v.data for k, v in self.get_tools().items()}
+
+    def tools_meta_dict(self, **kwargs) -> dict[str, dict[str, Any]]:
+        return {k: v.data.model_dump(**kwargs) for k, v in self.get_tools().items()}
+
+    def register_tool(self, tool: ToolData) -> None:
+        raise TypeError(
+            "CompositeToolsManager is a read-only view; mutate an underlying manager instead."
+        )
+
+    def remove_tool(self, name: str) -> None:
+        raise TypeError(
+            "CompositeToolsManager is a read-only view; mutate an underlying manager instead."
+        )
+
+    def disable_tool(self, name: str) -> None:
+        if self.has_tool(name):
+            self._disabled_tools.add(name)
+        else:
+            hint = did_you_mean_hint(name, list(self.get_tools().keys()))
+            raise ValueError(
+                f"Tool '{name}' does not exist or has been disabled.{hint}"
+            )
+
+    def is_concurrency_safe(self, name: str, arguments: dict[str, Any]) -> bool:
+        if name in self._disabled_tools:
+            return False
+        for manager in reversed(self._managers):
+            if manager.has_tool(name):
+                return manager.is_concurrency_safe(name, arguments)
+        return False
+
+
 class ToolsManager(MultiToolsManager):
     _instance = None
     _initialized = False
@@ -269,7 +346,7 @@ def simple_tool(
         ```python
         @simple_tool
         def add(a: int, b: int) -> int:
-            \"""Add two numbers together.
+            \"\"\"Add two numbers together.
 
             Args:
                 a (int): The first number.
@@ -277,7 +354,7 @@ def simple_tool(
 
             Returns:
                 int: The sum of the two numbers.
-            \"""
+            \"\"\"
             return a + b
         ```
     """

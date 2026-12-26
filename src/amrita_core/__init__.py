@@ -26,15 +26,15 @@ Event Hooks
     - **Registration**: on_completion, on_event, on_precompletion
 
 Tool System
-    - **Management**: ToolsManager, on_tools, simple_tool
+    - **Management**: CompositeToolsManager, MultiToolsManager, ToolsManager, on_tools, simple_tool
     - **Schema**: function_definition_from_pydantic
-    - **MCP**: mcp
+    - **MCP**: mcp, MCPClient, MultiClientManager, ClientManager, MCPServerSpec, MCPServerInput, MCPTransportType
 
 Chat API
     - call_completion, tools_caller, text_generator, get_last_response
 
 Initialization
-    - load_amrita(): Full initialization with built-in components and MCP clients
+    - load_amrita(): Initialize built-in components
     - minimal_init(): Minimal initialization
 
 Note: AmritaCore must NOT be run in Python optimized mode (-O / --optimize).
@@ -78,7 +78,15 @@ from .libchat import (
 )
 from .preset import PresetManager, PresetReport
 from .tools import mcp
-from .tools.manager import ToolsManager, on_tools, simple_tool
+from .tools.manager import (
+    CompositeToolsManager,
+    MultiToolsManager,
+    ToolsManager,
+    on_tools,
+    simple_tool,
+)
+from .tools.mcp import ClientManager, MCPClient, MultiClientManager
+from .tools.mcp_spec import MCPServerInput, MCPServerSpec, MCPTransportType
 from .tools.models import (
     FunctionDefinitionSchema,
     FunctionParametersSchema,
@@ -106,13 +114,9 @@ from .types import (
 from .utils import side_effect_import
 
 
-async def load_amrita():
+async def load_amrita() -> None:
+    """Initialize AmritaCore built-in components."""
     logger.info("Loading AmritaCore built-in components......")
-    config = get_config()
-    if config.function_config.agent_mcp_client_enable:
-        logger.info("Loading MCP clients......")
-        clients = list(config.function_config.agent_mcp_server_scripts)
-        await mcp.ClientManager().initialize_scripts_all(clients)
 
 
 async def minimal_init(config: AmritaConfig | None = None) -> None:
@@ -138,8 +142,10 @@ __all__ = [
     "ChatManager",
     "ChatObject",
     "ChatObjectMeta",
+    "ClientManager",
     "CompletionEvent",
     "CompletionFallbackContext",
+    "CompositeToolsManager",
     "EmbeddingFallbackContext",
     "EventTypeEnum",
     "Function",
@@ -147,11 +153,17 @@ __all__ = [
     "FunctionParametersSchema",
     "FunctionPropertySchema",
     "LegacyBackend",
+    "MCPClient",
+    "MCPServerInput",
+    "MCPServerSpec",
+    "MCPTransportType",
     "MemoryBackend",
     "MemoryModel",
     "ModelConfig",
     "ModelInfo",
     "ModelPreset",
+    "MultiClientManager",
+    "MultiToolsManager",
     "NullBillingBackend",
     "PreCompletionEvent",
     "PresetManager",

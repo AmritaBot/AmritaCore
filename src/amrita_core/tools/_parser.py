@@ -1,4 +1,4 @@
-"""MCP transport URL parser — resolves EXTRA+PROTOCOL:// and shorthands to fastmcp transports."""
+"""MCP transport URL & spec parser — resolves inputs to fastmcp transports."""
 
 from __future__ import annotations
 
@@ -8,14 +8,19 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from fastmcp.client.transports import (
+    ClientTransport,
     SSETransport,
     StdioTransport,
     StreamableHttpTransport,
 )
+from pydantic import SecretStr
 
-#  Transport factories
+from .mcp_spec import MCPServerInput, MCPServerSpec
+
+# Transport factories
 
 
 def _httpx_module() -> Any:
@@ -71,9 +76,9 @@ SHORTHAND_SCHEMES: dict[str, tuple[str, str]] = {
     "sse": ("sse", "http"),
 }
 
-ResolvedTransport = str | Path | SSETransport | StreamableHttpTransport | StdioTransport
+ResolvedTransport = str | Path | ClientTransport
 
-#  Compiled regexes
+# Compiled regexes
 
 _EXTRA_PROTO_RE = re.compile(
     r"^(?P<extra>[a-z][a-z0-9-]*)\+(?P<protocol>[a-z][a-z0-9.+-]*)://"
@@ -92,10 +97,61 @@ _SHORTHAND_RE = re.compile(
 )
 
 
-def resolve_transport(server_script: str) -> ResolvedTransport:
-    """Resolve a URL-based transport string into the appropriate fastmcp transport.
+def _resolve_spec(spec: MCPServerSpec) -> ResolvedTransport:
+    """Build a fastmcp transport from a structured :class:`MCPServerSpec`."""
+    if spec.transport == "stdio" or (spec.transport == "auto" and spec.command):
+        assert spec.command is not None
+        return StdioTransport(
+            command=spec.command,
+            args=list(spec.args),
+            env=spec.env,
+            cwd=spec.cwd,
+        )
 
-    **extra+protocol** (general)::
+    assert spec.url is not None
+    url = spec.url.strip()
+    kwargs: dict[str, Any] = {}
+    if spec.auth is not None:
+        if isinstance(spec.auth, SecretStr):
+            kwargs["auth"] = spec.auth.get_secret_value()
+        elif isinstance(spec.auth, tuple) and len(spec.auth) == 2:
+            username, password = spec.auth
+            kwargs["auth"] = _httpx_module().BasicAuth(username, password)
+        else:
+            kwargs["auth"] = spec.auth
+    if spec.headers is not None:
+        kwargs["headers"] = dict(spec.headers)
+    if spec.httpx_client_factory is not None:
+        kwargs["httpx_client_factory"] = spec.httpx_client_factory
+    if spec.verify is not None:
+        kwargs["verify"] = spec.verify
+
+    if spec.transport == "sse":
+        return SSETransport(url=url, **kwargs)
+    if spec.transport == "streamable":
+        return StreamableHttpTransport(url=url, **kwargs)
+
+    # transport == "auto" with URL
+    if not kwargs:
+        return resolve_transport(url)
+    parsed_path = urlparse(url).path.rstrip("/").lower()
+    if parsed_path.endswith("/sse"):
+        return SSETransport(url=url, **kwargs)
+    return StreamableHttpTransport(url=url, **kwargs)
+
+
+def resolve_transport(server_script: MCPServerInput) -> ResolvedTransport:
+    """Resolve a URL, path, :class:`MCPServerSpec`, or ``ClientTransport``.
+
+    **Structured spec** (recommended)::
+
+        MCPServerSpec(name="crm", transport="streamable", url="https://...", auth=SecretStr("..."))
+
+    **Pre-built transport**::
+
+        StreamableHttpTransport(url="https://...", auth=...)
+
+    **extra+protocol** (legacy string)::
 
         EXTRA+PROTOCOL://[user:pwd@]host[:port]/path
 
@@ -107,16 +163,21 @@ def resolve_transport(server_script: str) -> ResolvedTransport:
 
         stdio://["cmd","arg1",...]
 
-    Any remaining input without a ``://`` scheme is taken to be a local script
+    Any remaining string without a ``://`` scheme is taken to be a local script
     path and returned as a :class:`~pathlib.Path`, which makes fastmcp build an
-    explicit ``StdioTransport``.  A bare string works too, but fastmcp 4
-    deprecated inferring the transport from it and FastMCP 5 removes the
-    inference.  ``http://``/``https://`` and unrecognised schemes pass through
-    unchanged for fastmcp to interpret.
+    explicit ``StdioTransport``.  ``http://``/``https://`` and unrecognised
+    schemes pass through unchanged for fastmcp to interpret.
     """
-    script = server_script.strip()
+    if isinstance(server_script, ClientTransport):
+        return server_script
+    if isinstance(server_script, MCPServerSpec):
+        return _resolve_spec(server_script)
+    if isinstance(server_script, Path):
+        return server_script
 
-    #  stdio://[...]
+    script = str(server_script).strip()
+
+    # stdio://[...]
     if script.startswith("stdio://"):
         payload = script[len("stdio://") :]
         if not payload:
@@ -131,33 +192,27 @@ def resolve_transport(server_script: str) -> ResolvedTransport:
         command, *args = cmd_list
         return StdioTransport(command=command, args=args)
 
-    #  Shorthand: sse://... -> sse+http://...
+    # Shorthand: sse://... -> sse+http://...
     if m := _SHORTHAND_RE.match(script):
         shorthand = m.group("shorthand")
         if shorthand in SHORTHAND_SCHEMES and "+" not in script.split("://")[0]:
             extra, proto = SHORTHAND_SCHEMES[shorthand]
             script = f"{extra}+{proto}://" + m.group(0)[len(shorthand) + 3 :]
 
-    #  extra+protocol
+    # extra+protocol
     if m := _EXTRA_PROTO_RE.match(script):
         extra = m.group("extra")
         if extra not in TRANSPORT_REGISTRY:
             return script
-        # Build canonical URL: protocol://[user:pwd@]host[:port]/path
-        user = m.group("user") or ""
-        pwd = m.group("password") or ""
-        auth_prefix = f"{user}:{pwd}@" if user else ""
         port = m.group("port") or ""
         port_part = f":{port}" if port else ""
         path = m.group("path") or ""
-        real_url = (
-            f"{m.group('protocol')}://{auth_prefix}{m.group('host')}{port_part}{path}"
-        )
+        real_url = f"{m.group('protocol')}://{m.group('host')}{port_part}{path}"
         return TRANSPORT_REGISTRY[extra](real_url, m.group("user"), m.group("password"))
 
-    #  Local script path
+    # Local script path
     if "://" not in script:
         return Path(script)
 
-    #  Pass-through
+    # Pass-through
     return script

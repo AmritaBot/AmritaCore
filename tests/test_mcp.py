@@ -3,12 +3,38 @@ import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from pydantic import SecretStr
 
+from amrita_core import load_amrita
+from amrita_core.config import FunctionConfig
+from amrita_core.tools.manager import MultiToolsManager, ToolsManager
 from amrita_core.tools.mcp import (
     ClientManager,
     MCPClient,
     MultiClientManager,
 )
+from amrita_core.tools.mcp_spec import MCPServerSpec
+from amrita_core.tools.models import (
+    FunctionDefinitionSchema,
+    FunctionParametersSchema,
+    ToolFunctionSchema,
+)
+
+
+def _sample_tool_schema(name: str = "echo") -> ToolFunctionSchema:
+    return ToolFunctionSchema(
+        strict=True,
+        type="function",
+        function=FunctionDefinitionSchema(
+            name=name,
+            description=f"Tool {name}",
+            parameters=FunctionParametersSchema(
+                type="object",
+                properties={},
+                required=[],
+            ),
+        ),
+    )
 
 
 class TestMCPClient:
@@ -188,6 +214,72 @@ class TestMCPClient:
 
         await mcp_client._connect()
 
+    def test_spec_defaults_and_overrides(self):
+        spec = MCPServerSpec(
+            name="crm",
+            transport="streamable",
+            url="https://mcp.example.com/mcp",
+            auth=SecretStr("tok_secret"),
+            connection_ttl=120,
+            timeout=15.0,
+        )
+        client = MCPClient(spec)
+        assert client.name == "crm"
+        assert client._close_ttl == 120
+        assert client._timeout == 15.0
+
+        overridden = MCPClient(spec, connection_ttl=-1, name="custom", timeout=30.0)
+        assert overridden.name == "custom"
+        assert overridden._close_ttl == -1
+        assert overridden._timeout == 30.0
+
+    def test_url_credentials_are_sanitized_in_name(self):
+        client = MCPClient("streamable+https://secret_tok@mcp.example.com/mcp")
+        assert "secret_tok" not in client.name
+        assert client.name == "streamable+https://***@mcp.example.com/mcp"
+
+    @pytest.mark.asyncio
+    @patch("fastmcp.Client")
+    async def test_connect_forwards_timeout_and_skips_list_for_preloaded(
+        self, mock_client_class
+    ):
+        mock_client_instance = AsyncMock()
+        mock_client_instance.list_tools.return_value = []
+        mock_client_class.return_value = mock_client_instance
+
+        schema = _sample_tool_schema("preloaded_echo")
+        client = MCPClient(
+            "test_script",
+            timeout=12.5,
+            preloaded_tools=[schema],
+        )
+        assert client.has_preloaded_tools is True
+        exported = client.export_tools()
+        assert len(exported) == 1
+        assert exported[0] is not client.openai_tools[0]
+
+        await client._connect()
+        mock_client_class.assert_called_once()
+        assert mock_client_class.call_args.kwargs == {"timeout": 12.5}
+        mock_client_instance.list_tools.assert_not_awaited()
+
+        await client._connect(update_tools=True)
+        mock_client_instance.list_tools.assert_awaited_once()
+        assert client.has_preloaded_tools is False
+
+    @pytest.mark.asyncio
+    async def test_aclose_cancels_waiter_and_closes_client(self, mcp_client):
+        mock_client = AsyncMock()
+        mcp_client.mcp_client = mock_client
+        mcp_client._close_ttl = 60
+        waiter = mcp_client.close()
+
+        await mcp_client.aclose()
+
+        assert waiter.cancelled() or waiter.done()
+        assert mcp_client.mcp_client is None
+        mock_client.__aexit__.assert_awaited_once_with(None, None, None)
+
 
 class TestMultiClientManager:
     @pytest.fixture
@@ -208,8 +300,14 @@ class TestMultiClientManager:
         assert manager.name_to_clients == {}
         assert manager.tools_remapping == {}
         assert manager.reversed_remappings == {}
-        assert hasattr(manager, "tools_manager")
+        assert isinstance(manager.tools_manager, MultiToolsManager)
+        assert manager.tools_manager is not ToolsManager()
         assert manager._is_initialized is False
+
+    def test_instances_do_not_share_tools_manager(self):
+        m1 = MultiClientManager()
+        m2 = MultiClientManager()
+        assert m1.tools_manager is not m2.tools_manager
 
     def test_get_client_by_script(self):
         manager = MultiClientManager()
@@ -266,6 +364,52 @@ class TestMultiClientManager:
         with pytest.raises(RuntimeError, match=r"Tool not found: 'nonexistent_tool'"):
             await manager.get_client_by_tool_name("nonexistent_tool")
 
+    @pytest.mark.asyncio
+    async def test_context_manager_register_and_aclose(self):
+        tools_manager = MultiToolsManager()
+        spec = MCPServerSpec(
+            name="crm",
+            transport="streamable",
+            url="https://mcp.example.com/mcp",
+            auth=SecretStr("tok"),
+        )
+        client = MCPClient(spec, preloaded_tools=[_sample_tool_schema("crm_lookup")])
+
+        with patch.object(client, "aclose", new_callable=AsyncMock) as mock_aclose:
+            async with MultiClientManager(tools_manager=tools_manager) as manager:
+                registered = await manager.register(client)
+                assert registered is client
+                assert manager.get_client_by_name("crm") is client
+                assert tools_manager.has_tool("crm_lookup")
+                assert await manager.get_client_by_tool_name("crm_lookup") is client
+
+            mock_aclose.assert_awaited_once()
+            assert not tools_manager.has_tool("crm_lookup")
+            assert manager.clients == []
+            assert manager.script_to_clients == {}
+            assert manager.name_to_clients == {}
+
+    @pytest.mark.asyncio
+    async def test_unregister_client_with_close(self):
+        tools_manager = MultiToolsManager()
+        manager = MultiClientManager(tools_manager=tools_manager)
+        spec = MCPServerSpec(
+            name="docs",
+            transport="streamable",
+            url="https://docs.example.com/mcp",
+        )
+        client = MCPClient(spec, preloaded_tools=[_sample_tool_schema("search_docs")])
+        await manager.register(client)
+        assert tools_manager.has_tool("search_docs")
+
+        with patch.object(client, "aclose", new_callable=AsyncMock) as mock_aclose:
+            await manager.unregister_client(spec, close=True)
+
+        mock_aclose.assert_awaited_once()
+        assert not tools_manager.has_tool("search_docs")
+        assert manager.get_client_by_name("docs") is None
+        assert manager.clients == []
+
 
 class TestClientManager:
     def test_singleton_behavior(self):
@@ -276,6 +420,7 @@ class TestClientManager:
         manager1 = ClientManager()
         manager2 = ClientManager()
         assert manager1 is manager2
+        assert manager1.tools_manager is ToolsManager()
 
     def test_inheritance_from_multi_client_manager(self):
         # Reset ClientManager state
@@ -284,6 +429,22 @@ class TestClientManager:
 
         manager = ClientManager()
         assert isinstance(manager, MultiClientManager)
+
+
+class TestGlobalMCPConfigRemoved:
+    def test_function_config_has_no_global_mcp_fields(self):
+        assert "agent_mcp_client_enable" not in FunctionConfig.model_fields
+        assert "agent_mcp_server_scripts" not in FunctionConfig.model_fields
+
+    @pytest.mark.asyncio
+    async def test_load_amrita_does_not_initialize_global_mcp(self):
+        with patch.object(
+            ClientManager,
+            "initialize_scripts_all",
+            new_callable=AsyncMock,
+        ) as mock_init:
+            await load_amrita()
+            mock_init.assert_not_awaited()
 
 
 class TestToolModelCompat:
