@@ -30,6 +30,7 @@ from amrita_core.builtins.agent.events import (
 from amrita_core.builtins.agent.state import AgentRunState
 from amrita_core.contents import MessageMetadataPayload, MessageWithMetadata
 from amrita_core.exceptions import UnsupportedContentError
+from amrita_core.interaction import InteractionInbox
 from amrita_core.libchat import (
     agentic_call_completion,
     call_completion,
@@ -73,6 +74,19 @@ def _resolve_tool_name(tool: ToolFunctionSchema | dict) -> str:
     return tool.function.name
 
 
+def _interaction_inbox(chat: Any) -> InteractionInbox | None:
+    """Resolve the inbox from a live ChatObject or a test double."""
+    if chat is None:
+        return None
+    inbox = getattr(chat, "interaction", None)
+    if isinstance(inbox, InteractionInbox):
+        return inbox
+    # Test doubles / proxies expose the DI state instead of the property.
+    state = getattr(chat, "_di_interaction", None)
+    inbox = getattr(state, "inbox", None)
+    return inbox if isinstance(inbox, InteractionInbox) else None
+
+
 # Result handed back for a tool call made after the budget is spent.
 TOOL_BUDGET_REFUSAL = (
     "Refused: the tool call budget for this run is spent. Answer the user with"
@@ -82,6 +96,12 @@ TOOL_BUDGET_REFUSAL = (
 TOOL_BUDGET_NOTICE = (
     "[AmritaAgent] Tool call budget exhausted; the model kept requesting tools,"
     " so the run was closed with the information gathered so far."
+)
+# Result handed back for a call cut short by a graceful stop.
+TOOL_CANCELLED_NOTICE = (
+    "Cancelled: the user asked this turn to end at the next safe point, so the"
+    " call was interrupted. Continue with the information already gathered and"
+    " do not repeat the work."
 )
 
 
@@ -310,9 +330,21 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
         self._step_tools_injected = False
         # Last plan snapshot injected into the context (change detection).
         self.last_plan_snapshot: str | None = None
-        # Peer (reverse-stream) input: lazily opened on first Step boundary; closed once (idempotent) when the agent run finishes.
+        # Legacy reverse-stream input (compatibility): a reader task forwards
+        # items into the inbox backlog; cancelled once when the run finishes.
+        # It must not be polled with ``asyncio.wait_for``: cancelling the
+        # generator's ``__anext__`` closes the peer stream for good.
         self._peer_input_gen: AsyncGenerator[Any, None] | None = None
+        self._peer_reader: asyncio.Task[None] | None = None
         self._peer_input_closed: bool = False
+        # Tools currently running in this turn. A graceful stop cancels them so
+        # the round can finish and the interpreter reaches its suspend point.
+        self._in_flight_tasks: set[asyncio.Task[Any]] = set()
+        self._tool_cancel_reason: str | None = None
+        chat = getattr(self, "chat_object", None)
+        inbox = _interaction_inbox(chat)
+        if inbox is not None:
+            inbox.attach_cancel_in_flight(self.cancel_in_flight)
         self.origin_msg: str = (
             "".join(
                 chunk.text
@@ -351,16 +383,15 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
     async def intro_step(self, phase: "Phase" = "analyze") -> None:
         """Enter a Step boundary (default no-op; subclasses may override).
 
-        Pending peer messages (reverse stream) are drained and appended to
-        the context before the Step starts, so the next LLM request sees
-        them as the latest input.
+        The inbox is drained by the workflow instead: ``STEP_PREPARE`` at the
+        Step boundary and the iteration body before every tool round, so the
+        strategy does not keep a second drain owner.
 
         Args:
             phase: the reasoning phase being entered.
         """
         # Only the native step workflow calls intro_step - the legacy loop never does - so this is the reliable point to expose the plan-revision built-in (idempotent).
         self.ensure_step_tools()
-        await self.drain_peer_input()
         rs = self.init_run_state()
         rs.begin_step(phase)
 
@@ -381,16 +412,56 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
                 "Step loop active: exposed 'update_step' built-in to the model."
             )
 
-    async def drain_peer_input(self) -> None:
-        """Drain pending peer messages at a Step boundary (non-blocking).
+    @property
+    def inbox(self) -> InteractionInbox | None:
+        """The turn's interaction inbox, if this strategy runs inside ChatObject."""
+        return _interaction_inbox(getattr(self, "chat_object", None))
 
-        Consumes every object the consumer pushed over the reverse stream
-        (``send_to_producer``) and appends it to the context as a ``user``
-        message marked ``[peer message]``.  Messages pushed while the agent
-        is inside a Step stay queued until the next boundary; messages
-        pushed after the run finishes are dropped (queue closed).
+    async def drain_inbox(self) -> None:
+        """Append pending interaction messages to the context.
+
+        The message is inserted as-is: no marker or prefix is added, so the
+        model reads it as an ordinary user follow-up. Provenance travels in
+        ``Message.interaction_metadata`` (excluded from provider payloads and
+        memory).
+
+        Legacy reverse-stream items (``send_to_producer``) are pumped into the
+        inbox backlog first, so the deprecated API keeps working at the same
+        call sites without owning the interactive path.
+        """
+        inbox = self.inbox
+        if inbox is None or inbox.finished:
+            return
+        await self._ensure_peer_reader(inbox)
+        if self._peer_reader is not None:
+            # Compatibility window: let items already buffered on the reverse
+            # stream reach the backlog before it is drained.
+            await asyncio.sleep(0.001)
+        for item in inbox.take_all():
+            raw = item.content
+            content = raw if isinstance(raw, (str, list)) else str(raw)
+            self.ctx.message.append(
+                Message(
+                    role="user",
+                    content=content,
+                    interaction_metadata=item.context_metadata(),
+                )
+            )
+
+    async def drain_peer_input(self) -> None:
+        """Deprecated compatibility alias for :meth:`drain_inbox`."""
+        await self.drain_inbox()
+
+    async def _ensure_peer_reader(self, inbox: InteractionInbox) -> None:
+        """Start the compatibility reader for legacy ``send_to_producer`` items.
+
+        Only the built-in ReAct strategy reads the reverse stream; workflows
+        and strategies that consume it themselves are left untouched, so this
+        never claims a channel another consumer already owns.
         """
         if self._peer_input_closed:
+            return
+        if self._peer_reader is not None and not self._peer_reader.done():
             return
         stream = self.io_stream
         if not isinstance(stream, SuspendObjectStream):
@@ -400,43 +471,72 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
             try:
                 self._peer_input_gen = stream.get_producer_input_generator()
             except StreamStateError:
-                # Reverse stream already consumed (callback mode, another consumer, ...): silently skip peer draining.
+                # Reverse stream already consumed (another consumer, ...): the
+                # inbox path stays fully usable.
                 self._peer_input_closed = True
                 return
-        while True:
-            # Non-blocking drain: wait_for(coro, 0) would time out before the coroutine even runs; a 1ms window is enough for an already buffered item (anyio receive_nowait returns synchronously).
-            try:
-                item = await asyncio.wait_for(
-                    self._peer_input_gen.__anext__(), timeout=0.001
-                )
-            except asyncio.TimeoutError:
-                break  # No more pending messages right now.
-            except StopAsyncIteration:
-                self._peer_input_closed = True
-                break  # Peer sent the done marker.
-            self.ctx.message.append(
-                Message(role="user", content=f"[peer message]\n{item}")
+        self._peer_reader = asyncio.create_task(
+            self._peer_pump_loop(self._peer_input_gen, inbox),
+            name="amrita-legacy-peer-input",
+        )
+
+    async def _peer_pump_loop(
+        self,
+        gen: AsyncGenerator[Any, None],
+        inbox: InteractionInbox,
+    ) -> None:
+        """Forward every legacy reverse-stream item into the inbox backlog."""
+        try:
+            async for item in gen:
+                inbox.push_backlog(item)
+        except asyncio.CancelledError:
+            raise
+        except BaseException:
+            # A broken peer stream must never fail the run.
+            logger.opt(exception=True).warning(
+                "Legacy peer input stream ended unexpectedly"
             )
+        finally:
+            self._peer_input_closed = True
 
-    async def _close_peer_input(self) -> None:
-        """Notify the peer that the agent run is finished (idempotent).
+    def cancel_in_flight(self, reason: str) -> int:
+        """Cancel this turn's running tool calls and return how many were cut."""
+        self._tool_cancel_reason = reason
+        tasks = [task for task in self._in_flight_tasks if not task.done()]
+        for task in tasks:
+            task.cancel()
+        return len(tasks)
 
-        After this, further ``send_to_producer`` calls from the consumer
-        side fail fast instead of blocking on the queue timeout.
+    async def aclose_peer_input(self) -> None:
+        """Release the legacy peer reader and close the reverse stream.
+
+        Idempotent: the workflow calls it in ``on_post_process`` and
+        ``ChatObject`` calls it again in its ``finally`` so an immediate stop
+        (which skips post-processing) cannot leak the reader task.
         """
-        if self._peer_input_closed:
+        reader = self._peer_reader
+        if self._peer_input_closed and reader is None:
             return
+        self._peer_reader = None
         self._peer_input_closed = True
+        if reader is not None and not reader.done():
+            reader.cancel()
+            with contextlib.suppress(BaseException):
+                await asyncio.gather(reader, return_exceptions=True)
         stream = self.io_stream
         if not isinstance(stream, SuspendObjectStream):
             return
         with contextlib.suppress(StreamStateError):
             await stream.send_done_to_producer()
 
+    async def _close_peer_input(self) -> None:
+        """Deprecated alias for :meth:`aclose_peer_input`."""
+        await self.aclose_peer_input()
+
     @override
     async def on_post_process(self) -> None:
-        """Agent run finished: close the peer input channel (idempotent)."""
-        await self._close_peer_input()
+        """Agent run finished: close the legacy peer input channel (idempotent)."""
+        await self.aclose_peer_input()
 
     async def leave_step(self, phase: "Phase | None" = None) -> None:
         """Leave a Step boundary (default no-op; subclasses may override)."""
@@ -933,10 +1033,16 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
             if reason is not None:
                 results[index] = (tool_calls[index], reason, None)
         runnable = [index for index, reason in enumerate(cancelled) if reason is None]
-        for group in self._group_tool_calls([prepared[index] for index in runnable]):
-            await self._run_tool_pool(
-                _exec_one, prepared, [runnable[offset] for offset in group], results
-            )
+        try:
+            for group in self._group_tool_calls(
+                [prepared[index] for index in runnable]
+            ):
+                await self._run_tool_pool(
+                    _exec_one, prepared, [runnable[offset] for offset in group], results
+                )
+        finally:
+            # A stop reason only applies to the round it interrupted.
+            self._tool_cancel_reason = None
         return [
             cast(tuple[ToolCall, TOOL_RESULT_CONTENT, BaseException | None], r)
             for r in results
@@ -1090,20 +1196,53 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
         ] = {}
         try:
             while pending or in_flight:
-                while pending and len(in_flight) < cap:
+                while (
+                    pending
+                    and len(in_flight) < cap
+                    and self._tool_cancel_reason is None
+                ):
                     index = pending.pop(0)
                     task = asyncio.ensure_future(exec_one(tool_calls[index]))
                     in_flight[task] = index
+                    self._in_flight_tasks.add(task)
+                if self._tool_cancel_reason is not None and pending:
+                    # Calls that never started cannot run: close their pairing
+                    # with a notice so the round still records every tool call.
+                    for index in pending:
+                        results[index] = (
+                            tool_calls[index],
+                            TOOL_CANCELLED_NOTICE,
+                            None,
+                        )
+                    pending.clear()
+                if not in_flight:
+                    break
+                if self._tool_cancel_reason is not None:
+                    for task in in_flight:
+                        task.cancel()
                 done, _ = await asyncio.wait(
                     in_flight, return_when=asyncio.FIRST_COMPLETED
                 )
                 for task in done:
-                    results[in_flight.pop(task)] = task.result()
+                    index = in_flight.pop(task)
+                    self._in_flight_tasks.discard(task)
+                    if task.cancelled() and self._tool_cancel_reason is not None:
+                        results[index] = (
+                            tool_calls[index],
+                            TOOL_CANCELLED_NOTICE,
+                            None,
+                        )
+                    else:
+                        results[index] = task.result()
         except BaseException:
             for task in in_flight:
                 task.cancel()
+                self._in_flight_tasks.discard(task)
             await asyncio.gather(*in_flight, return_exceptions=True)
             raise
+        finally:
+            for task in in_flight:
+                self._in_flight_tasks.discard(task)
 
     async def _execute_tool_loop(
         self,

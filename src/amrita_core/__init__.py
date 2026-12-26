@@ -9,6 +9,8 @@ Core Components
     - **Config**: AmritaConfig, get_config, set_config
     - **Preset Management**: PresetManager, PresetReport, ModelPreset, ModelConfig
     - **Chat Management**: ChatManager, ChatObject, ChatObjectMeta, SuspendEnum
+    - **Interaction**: InteractionInbox, InteractionSpec, OfferResult, PendingInput,
+      RevokeStatus, StopMode, StopResult (`chat.interaction`)
     - **Agent Strategy**: AgentStrategy, AgentRuntime, create_agent
 
 Type System
@@ -68,6 +70,15 @@ from .hook.event import (
     ToolsFallbackContext,
 )
 from .hook.on import on_completion, on_event, on_precompletion
+from .interaction import (
+    InteractionInbox,
+    InteractionSpec,
+    OfferResult,
+    PendingInput,
+    RevokeStatus,
+    StopMode,
+    StopResult,
+)
 from .libchat import (
     agentic_call_completion,
     call_completion,
@@ -152,6 +163,8 @@ __all__ = [
     "FunctionDefinitionSchema",
     "FunctionParametersSchema",
     "FunctionPropertySchema",
+    "InteractionInbox",
+    "InteractionSpec",
     "LegacyBackend",
     "MCPClient",
     "MCPServerInput",
@@ -165,10 +178,15 @@ __all__ = [
     "MultiClientManager",
     "MultiToolsManager",
     "NullBillingBackend",
+    "OfferResult",
+    "PendingInput",
     "PreCompletionEvent",
     "PresetManager",
     "PresetReport",
     "RateConfig",
+    "RevokeStatus",
+    "StopMode",
+    "StopResult",
     "SuspendEnum",
     "SuspendObjectStream",
     "TextContent",

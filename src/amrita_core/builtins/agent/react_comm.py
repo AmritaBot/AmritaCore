@@ -350,12 +350,11 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
         ``next_ready_node()`` and becomes the current Step.  In simple mode
         (bare run) a single implicit ``"execute"`` Step is used.
 
-        Pending peer messages are drained first so the incoming Step sees
-        them as the latest context (see ``drain_peer_input``).
+        The inbox is drained by the workflow (``STEP_PREPARE`` and the
+        iteration body), so this hook only opens the Step.
         """
         # The native step loop always enters through intro_step - expose the plan-revision built-in exactly here (idempotent).
         self.ensure_step_tools()
-        await self.drain_peer_input()
         rs = self.init_run_state()
         # On the graph path NEEDS_DECOMPOSITION and the STEP_BEGIN_* branches
         # already ran; both helpers are no-ops when the state says so.
@@ -600,6 +599,9 @@ class ReActAgentStrategy(BaseReActAgentStrategy):
     ) -> bool:
         config = self.config
         msg_list: SendMessageWrap = self.ctx.message
+        # Legacy runs have no Step boundary node: drain here so an inbox offer or
+        # a legacy reverse-stream item lands before this round's request.
+        await self.drain_inbox()
         if not self.tools:
             return False
         if config.builtin.tool_calling_mode == "rag" and self.call_count > 1:

@@ -193,6 +193,13 @@ def PLAN_EXHAUSTED(loop: AgentLoopState) -> bool:
 
 
 @Node()
+def INBOX_PENDING(loop: AgentLoopState) -> bool:
+    """Graph predicate: a drain would deliver at least one interaction message."""
+    inbox = getattr(strategy_of(loop), "inbox", None)
+    return bool(inbox is not None and inbox.has_pending())
+
+
+@Node()
 def SHOULD_INJECT_PLAN_STATUS(loop: AgentLoopState) -> bool:
     """Graph predicate: a plan snapshot is worth injecting."""
     return should_inject_plan_status(loop.run_state)
@@ -203,16 +210,23 @@ def SHOULD_INJECT_PLAN_STATUS(loop: AgentLoopState) -> bool:
 
 @Node()
 async def STEP_PREPARE(loop: AgentLoopState) -> None:
-    """Step boundary preamble: expose ``update_step`` and drain peer messages.
+    """Step boundary preamble: expose ``update_step``.
 
-    Runs before decomposition and Step selection so an incoming peer message
-    is part of the context the decompose call and the plan snapshot see.
-    ``intro_step`` repeats both calls; the tool exposure is idempotent and the
-    drain is empty the second time.
+    The inbox drain is its own graph branch (``INBOX_PENDING`` →
+    ``STEP_INBOX_DRAIN``), so the boundary reads the same node the iteration
+    body uses.
     """
-    st = strategy_of(loop)
-    st.ensure_step_tools()
-    await st.drain_peer_input()
+    strategy_of(loop).ensure_step_tools()
+
+
+@Node()
+async def STEP_INBOX_DRAIN(loop: AgentLoopState) -> None:
+    """Append pending interaction messages to the context.
+
+    Messages are inserted as plain ``user`` messages (no marker); provenance
+    lives in ``Message.metadata``.
+    """
+    await strategy_of(loop).drain_inbox()
 
 
 @Node()
@@ -512,6 +526,7 @@ def apply_plan_update(stg: "BaseReActAgentStrategy", args: dict[str, Any]) -> No
 __all__ = [
     "DECOMPOSE_SYSTEM_PROMPT",
     "HAS_READY_NODE",
+    "INBOX_PENDING",
     "NEEDS_DECOMPOSITION",
     "PLAN_EXHAUSTED",
     "PLAN_UPDATE_ACTIONS",
@@ -520,6 +535,7 @@ __all__ = [
     "STEP_BEGIN_NODE",
     "STEP_BEGIN_SIMPLE",
     "STEP_DECOMPOSE",
+    "STEP_INBOX_DRAIN",
     "STEP_PLAN_STATUS",
     "STEP_PREPARE",
     "STEP_SUMMARY",

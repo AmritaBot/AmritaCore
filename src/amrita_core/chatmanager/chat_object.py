@@ -6,7 +6,7 @@ from datetime import datetime
 from functools import wraps
 from io import StringIO
 from types import TracebackType
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 from uuid import uuid4
 
 from amrita_sense import (
@@ -59,6 +59,7 @@ from amrita_core.contexts import (
     AgentLoopState,
     DatabackendOptions,
     GeneralInput,
+    InteractionState,
     MemoryContext,
     RespState,
     SessionMetadata,
@@ -69,6 +70,7 @@ from amrita_core.enums import (
     SuspendEnum,
 )
 from amrita_core.hook.event import CompletionEvent, PreCompletionEvent
+from amrita_core.interaction import InteractionInbox, InteractionSpec
 from amrita_core.libchat import RESPONSE_TYPE
 from amrita_core.types import (
     USER_INPUT,
@@ -159,11 +161,13 @@ class ChatObject:
     _di_agent: StrategyPayload
     _di_opt: DatabackendOptions
     _di_session: SessionMetadata
+    _di_interaction: InteractionState
     __slots__ = (
         "_chatman",
         "_di_ability",
         "_di_agent",
         "_di_input",
+        "_di_interaction",
         "_di_loop",
         "_di_memory",
         "_di_opt",
@@ -208,6 +212,7 @@ class ChatObject:
         archived_nodes: SubprogramStorage | None = None,
         backend_options: DatabackendOptions | None = None,
         workflow: NodeComposeRendered | None = None,
+        interaction_spec: InteractionSpec | None = None,
     ) -> None:
         """Initialize a chat object
 
@@ -240,6 +245,10 @@ class ChatObject:
             backend_options: Fine-grained control over which backend
                 fetch/commit operations are performed.
             workflow: Pre-rendered workflow to be executed.
+            interaction_spec: Suspend points the workflow offers for a
+                graceful stop. Defaults to the built-in step workflow's
+                point; any other workflow is immediate-only unless it passes
+                its own spec.
         """
         # Init runtime fields
         self._err = None
@@ -326,6 +335,29 @@ class ChatObject:
             else wkfl
             if wkfl is not None
             else _workflow_rendered
+        )
+        # Interaction inbox: one per turn, so a stop signal only reaches the
+        # turn it was armed on. Only the built-in step workflow declares a
+        # graceful suspend point; everything else is immediate-only.
+        self._di_interaction = InteractionState(
+            inbox=InteractionInbox(
+                self.io_stream,
+                session_id=self._s_id,
+                spec=(
+                    interaction_spec
+                    if interaction_spec is not None
+                    else (
+                        InteractionSpec(
+                            points=(SuspendEnum.STEP_BOUNDARY.value,),
+                            boundary="after the current Step",
+                        )
+                        if self._workflow is _step_workflow_rendered
+                        else InteractionSpec()
+                    )
+                ),
+                cancel_turn=self._cancel_active_turn,
+                is_active=self._has_active_turn,
+            )
         )
         self._interpreter = WorkflowInterpreter(
             self._workflow,
@@ -426,6 +458,17 @@ class ChatObject:
         return self._s_id
 
     @property
+    def interaction(self) -> InteractionInbox:
+        """Per-turn interaction inbox.
+
+        Use ``await chat.interaction.offer(...)`` to park a mid-turn message,
+        ``await chat.interaction.revoke(handle.id)`` to withdraw it, and
+        ``await chat.interaction.request_stop("graceful" | "immediate")`` to
+        end the turn.
+        """
+        return self._di_interaction.inbox
+
+    @property
     def data(self) -> MemoryModel:
         """
         Get the memory model for the workflow
@@ -497,6 +540,18 @@ class ChatObject:
             logger.debug("Starting chat object task...")
             self._task = asyncio.create_task(self._entry())
         return self
+
+    def _has_active_turn(self) -> bool:
+        """Whether this object's turn task is still running."""
+        task = getattr(self, "_task", None)
+        return task is not None and not task.done()
+
+    def _cancel_active_turn(self) -> bool:
+        """Cancel the running turn; ``False`` when there is nothing to cancel."""
+        if not self._has_active_turn():
+            return False
+        self.terminate()
+        return True
 
     @monitoring
     def terminate(self) -> None:
@@ -592,6 +647,20 @@ class ChatObject:
             finally:
                 self._is_running = False
                 self._is_done = True
+                # Reject later offers and release a parked stop waiter before
+                # the stream is closed.
+                self._di_interaction.inbox.finish()
+                # Immediate stop skips on_post_process; release the legacy
+                # peer reader here so it cannot outlive the turn.
+                strategy = getattr(self._di_loop, "strategy", None)
+                closer = getattr(strategy, "aclose_peer_input", None)
+                if callable(closer):
+                    try:
+                        await cast(Awaitable[Any], closer())
+                    except BaseException:  # cleanup must not mask the run result
+                        logger.opt(exception=True).debug(
+                            "Closing the legacy peer input failed"
+                        )
                 if self._di_resp.usage is not None:
                     self._di_resp.extra_usage = self._di_resp.usage.extra_total
                 try:

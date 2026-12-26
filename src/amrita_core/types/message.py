@@ -35,6 +35,13 @@ class Message(BaseModel, Generic[_T]):
         description="Anthropic thinking signature (required for round-tripping)",
         exclude_if=lambda x: x is None,
     )
+    interaction_metadata: dict[str, Any] | None = Field(
+        default=None,
+        description="Transient interaction provenance (source, timestamps)."
+        " Excluded from serialization: it must never reach a provider payload"
+        " or persisted memory.",
+        exclude=True,
+    )
 
     @model_validator(mode="before")
     @classmethod

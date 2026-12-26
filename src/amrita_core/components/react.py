@@ -12,7 +12,13 @@ graph TD
 
 from typing import TYPE_CHECKING
 
-from amrita_sense import POINTER_DEPENDS, Node, NodeType, WorkflowInterpreter
+from amrita_sense import (
+    POINTER_DEPENDS,
+    Node,
+    NodeCompose,
+    NodeType,
+    WorkflowInterpreter,
+)
 from amrita_sense.exceptions import BreakLoop
 from amrita_sense.hook.matcher import Depends
 from amrita_sense.instructions.native import NATIVE_IF, NATIVE_WHILE
@@ -40,6 +46,7 @@ from amrita_core.types.message import Message, SendMessageWrap
 
 from .step_nodes import (
     HAS_READY_NODE,
+    INBOX_PENDING,
     NEEDS_DECOMPOSITION,
     PLAN_EXHAUSTED,
     SHOULD_INJECT_PLAN_STATUS,
@@ -47,6 +54,7 @@ from .step_nodes import (
     STEP_BEGIN_NODE,
     STEP_BEGIN_SIMPLE,
     STEP_DECOMPOSE,
+    STEP_INBOX_DRAIN,
     STEP_PLAN_STATUS,
     STEP_PREPARE,
     USES_SIMPLE_STEP,
@@ -407,16 +415,27 @@ def STEP_SLOT(phase: "Phase"):
     return _intro, _leave
 
 
+def _interaction_stopped(loop: AgentLoopState) -> bool:
+    """Whether the host requested this turn to stop."""
+    strategy = loop.strategy
+    inbox = getattr(strategy, "inbox", None) if strategy is not None else None
+    return bool(inbox is not None and inbox.stop_requested)
+
+
 @Node()
 async def task_cond(loop: AgentLoopState, ab: AbilityState) -> bool:
     """Task-loop condition (single ``Node[bool]``).
 
     Stops when the round budget is spent and the strategy declines the
     wind-down, the strategy suggests stop, the strategy finished calling tools
-    (``exec_finished``), or a stall was detected and the give-up prompt
-    injected.
+    (``exec_finished``), a stall was detected and the give-up prompt injected,
+    or the host requested a stop.
     """
     assert loop.strategy is not None
+    if _interaction_stopped(loop):
+        # External stop: end the task loop so AGENT_POST_PROCESS and the
+        # wind-down completion still run.
+        return False
     max_times: int = ab.config.function_config.agent_tool_call_limit
     if loop.called_count >= max_times:
         await loop.strategy.on_limited()
@@ -436,7 +455,7 @@ async def task_cond(loop: AgentLoopState, ab: AbilityState) -> bool:
     return not loop.run_state.all_plan_done()
 
 
-@Node()
+@Node(SuspendEnum.STEP_BOUNDARY)
 async def iter_cond(loop: AgentLoopState, ab: AbilityState) -> bool:
     """Within-Step iteration condition (single ``Node[bool]``).
 
@@ -445,12 +464,19 @@ async def iter_cond(loop: AgentLoopState, ab: AbilityState) -> bool:
     exhausted, the strategy has not finished calling tools and has not
     suggested stopping.
 
+    The node tag is the graceful-stop park point: a consumer arms
+    ``wait_to_suspend`` on this tag, the interpreter blocks *before* the
+    condition is evaluated, and the stop flag set on resume makes this
+    condition return ``False`` — so no extra tool round is started.
+
     Hard stop: the round budget (``agent_tool_call_limit``) is enforced here as
     well — once the budget is spent, the inner iteration loop only continues for
     the wind-down the strategy opted into, regardless of what the strategy would
     otherwise decide.
     """
     assert loop.strategy is not None
+    if _interaction_stopped(loop):
+        return False
     rs = loop.run_state
     if rs is None:
         return False
@@ -487,12 +513,15 @@ NODE_INTRO, NODE_LEAVE = STEP_SLOT("node")
 # emits the event. The branches are mutually exclusive by construction.
 STEP_BODY = (
     STEP_PREPARE
+    >> NATIVE_IF(INBOX_PENDING, STEP_INBOX_DRAIN)
     >> NATIVE_IF(NEEDS_DECOMPOSITION, STEP_DECOMPOSE)
     >> NATIVE_IF(HAS_READY_NODE, STEP_BEGIN_NODE)
     >> NATIVE_IF(USES_SIMPLE_STEP, STEP_BEGIN_SIMPLE)
     >> NATIVE_IF(PLAN_EXHAUSTED, STEP_BEGIN_BOUNDARY)
     >> NATIVE_IF(SHOULD_INJECT_PLAN_STATUS, STEP_PLAN_STATUS)
     >> NODE_INTRO
-    >> NATIVE_WHILE(iter_cond).ACTION(STEP_EXEC)
+    # Between tool rounds: drain before the next request so an interjection is
+    # visible without waiting for the Step to end.
+    >> NATIVE_WHILE(iter_cond).ACTION(NodeCompose(STEP_INBOX_DRAIN, STEP_EXEC))
     >> NODE_LEAVE
 )
