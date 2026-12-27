@@ -35,7 +35,20 @@ Since 1.9.0, `await chat.interaction.offer("Continue", send_notice=True)` opts
 full input and caller metadata to output stream consumers.
 
 Notices are `MessageWithMetadata` chunks with empty outer `content`. Filter
-`chunk.metadata` by `type == "interaction"` and correlate by `id`. The
+`chunk.metadata` by `type == "interaction"` and correlate by `id`. For typed
+Python consumers, narrow the generic metadata type explicitly:
+
+```python
+from typing import cast
+from amrita_core import InteractionMetadata
+from amrita_core.contents import MessageWithMetadata
+
+if isinstance(chunk, MessageWithMetadata) and chunk.metadata["type"] == "interaction":
+    notice = cast(InteractionMetadata, chunk.get_metadata())
+    print(notice["id"], notice["content"])
+```
+
+The
 `extra_type` identifies the event:
 
 - `offered`: accepted into the inbox. Rejected offers emit nothing.

@@ -241,7 +241,9 @@ class InteractionInbox:
             id=uuid4().hex,
             content=content,
             source=source,
-            metadata=metadata,
+            # Keep opted-in event metadata consistent with the context even if
+            # the caller later mutates the dictionary passed to offer().
+            metadata=deepcopy(metadata) if send_notice else metadata,
             send_notice=send_notice,
         )
         async with self._lock:

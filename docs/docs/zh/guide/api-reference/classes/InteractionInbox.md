@@ -33,7 +33,20 @@
 完整内容和调用方提供的元数据，请注意敏感信息。
 
 通知是 `content=""` 的 `MessageWithMetadata`。读取 `chunk.metadata`，
-筛选 `type == "interaction"`，按 `id` 关联事件。`extra_type` 的取值为：
+筛选 `type == "interaction"`，按 `id` 关联事件。针对静态类型检查器，可显式
+缩窄通用的元数据类型：
+
+```python
+from typing import cast
+from amrita_core import InteractionMetadata
+from amrita_core.contents import MessageWithMetadata
+
+if isinstance(chunk, MessageWithMetadata) and chunk.metadata["type"] == "interaction":
+    notice = cast(InteractionMetadata, chunk.get_metadata())
+    print(notice["id"], notice["content"])
+```
+
+`extra_type` 的取值为：
 
 - `offered`：投递成功。被拒绝的消息不通知。
 - `replaced`：旧消息被替换。新消息独立决定是否发送 `offered`。

@@ -147,11 +147,72 @@ class TestInteractionNotices:
         inbox = InteractionInbox(stream)
         await asyncio.wait_for(stream.yield_response("start"), timeout=1)
         (item,) = inbox.take_all()
-        await inbox.flush_notices()
-        assert events == [42]
         inbox.notify_consumed(item, "42")
         await inbox.flush_notices()
         assert events == [42, "42"]
+
+    async def test_opted_in_metadata_is_snapshotted(self):
+        notices = []
+
+        async def callback(chunk: MessageWithMetadata) -> None:
+            notices.append(cast(InteractionMetadata, chunk.metadata))
+
+        inbox = InteractionInbox(SuspendObjectStream(callback=callback))
+        caller_metadata = {"nested": {"value": 1}}
+        result = await inbox.offer("input", metadata=caller_metadata, send_notice=True)
+        caller_metadata["nested"]["value"] = 2
+        (item,) = inbox.take_all()
+        assert item is result.handle
+        assert item.context_metadata()["nested"] == {"value": 1}
+        inbox.notify_consumed(item, item.content)
+        await inbox.flush_notices()
+        assert [notice["metadata"] for notice in notices] == [
+            {"nested": {"value": 1}},
+            {"nested": {"value": 1}},
+        ]
+
+    async def test_consumed_notice_uses_transformed_input(self):
+        strategy = build_strategy()
+        inbox = strategy.inbox
+        assert inbox is not None
+        offered = await inbox.offer(42, send_notice=True)
+        await strategy.drain_inbox()
+        await strategy.aclose_peer_input()
+        await inbox.flush_notices()
+        await strategy.io_stream.set_queue_done()
+        chunks = [chunk async for chunk in strategy.io_stream.get_response_generator()]
+        assert len(chunks) == 2
+        assert isinstance(chunks[0], MessageWithMetadata)
+        assert isinstance(chunks[1], MessageWithMetadata)
+        assert cast(InteractionMetadata, chunks[0].metadata)["content"] == 42
+        assert cast(InteractionMetadata, chunks[1].metadata)["content"] == "42"
+        assert cast(InteractionMetadata, chunks[1].metadata)["id"] == offered.handle.id
+
+    async def test_termination_during_notice_flush_releases_chat(self):
+        callback_started = asyncio.Event()
+        release_callback = asyncio.Event()
+
+        async def callback(chunk: MessageWithMetadata) -> None:
+            callback_started.set()
+            await release_callback.wait()
+
+        chat = ChatObject(
+            train={"role": "system", "content": "system"},
+            user_input="hello",
+            session_id="notice-cancellation-test",
+            config=AmritaConfig(),
+            middleware=lambda obj: obj.interaction.offer("notice", send_notice=True),
+            io_stream=SuspendObjectStream(callback=callback),
+        )
+        chat.begin()
+        await asyncio.wait_for(callback_started.wait(), 1)
+        chat.terminate()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(chat, 3)
+        assert chat.io_stream._queue_done
+        assert chat.stream_id not in [
+            obj.stream_id for obj in chat._chatman.get_all_objs()
+        ]
 
     async def test_chat_flushes_before_eof(self):
         async def middleware(chat: ChatObject) -> None:
