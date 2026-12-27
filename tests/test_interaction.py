@@ -14,10 +14,12 @@ from amrita_core.builtins.agent.react_base import TOOL_CANCELLED_NOTICE
 from amrita_core.builtins.agent.react_comm import ReActAgentStrategy
 from amrita_core.chatmanager import ChatObject
 from amrita_core.config import AmritaConfig, FunctionConfig, LLMConfig
+from amrita_core.contents import MessageWithMetadata
 from amrita_core.contexts import InteractionState
 from amrita_core.enums import SuspendEnum
 from amrita_core.interaction import (
     InteractionInbox,
+    InteractionMetadata,
     InteractionSpec,
     RevokeStatus,
     StopMode,
@@ -29,6 +31,7 @@ from amrita_core.types import (
     SendMessageWrap,
     ToolCall,
 )
+from amrita_core.types.content import TextContent
 
 pytestmark = pytest.mark.asyncio
 
@@ -64,6 +67,109 @@ def build_strategy() -> ReActAgentStrategy:
     st.tools_manager = MagicMock()
     st.tools_manager.tools_meta = MagicMock(return_value={})
     return st
+
+
+class TestInteractionNotices:
+    async def test_consumed_reports_inserted_payload(self):
+        strategy = build_strategy()
+        inbox = strategy.inbox
+        assert inbox is not None
+        stream = strategy.io_stream
+        parts = [TextContent(text="follow-up")]
+        result = await inbox.offer(
+            parts, source="ui", metadata={"key": 12}, send_notice=True
+        )
+        await strategy.drain_inbox()
+        await strategy.aclose_peer_input()
+        await inbox.flush_notices()
+        await stream.set_queue_done()
+        chunks = [chunk async for chunk in stream.get_response_generator()]
+        assert len(chunks) == 2
+        offered, consumed = chunks
+        for chunk in chunks:
+            assert isinstance(chunk, MessageWithMetadata)
+            assert chunk.content == ""
+            meta = cast(InteractionMetadata, chunk.metadata)
+            assert meta["type"] == "interaction"
+            assert meta["id"] == result.handle.id
+            assert meta["source"] == "ui"
+            assert meta["metadata"] == {"key": 12}
+            assert meta["created_at"] == result.handle.created_at
+        assert offered.metadata["extra_type"] == "offered"
+        assert offered.metadata["content"] == parts
+        assert consumed.metadata["extra_type"] == "consumed"
+        assert consumed.metadata["consumed_at"] is not None
+        inserted = strategy.ctx.message.unwrap(exclude_system=True)[-1]
+        assert isinstance(inserted, Message)
+        assert consumed.metadata["content"] == inserted.content
+        assert consumed.metadata["content"] is not inserted.content
+        assert "send_notice" not in (inserted.interaction_metadata or {})
+
+    async def test_opt_in_is_per_input(self):
+        notices = []
+
+        async def receive(chunk):
+            notices.append((chunk.metadata["extra_type"], chunk.metadata["content"]))
+
+        inbox = InteractionInbox(SuspendObjectStream(callback=receive))
+        await inbox.offer("private")
+        await inbox.offer("first", send_notice=True)
+        await inbox.offer("also private")
+        second = await inbox.offer("second", send_notice=True)
+        await inbox.revoke(second.handle.id)
+        await inbox.revoke(second.handle.id)
+        await inbox.offer("silent")
+        (item,) = inbox.take_all()
+        inbox.notify_consumed(item, item.content)
+        inbox.finish()
+        assert not (await inbox.offer("rejected", send_notice=True)).accepted
+        await inbox.flush_notices()
+        assert notices == [
+            ("offered", "first"),
+            ("replaced", "first"),
+            ("offered", "second"),
+            ("revoked", "second"),
+        ]
+
+    async def test_callback_can_offer_and_failure_does_not_stop_delivery(self):
+        events = []
+
+        async def callback(chunk: Any) -> None:
+            if isinstance(chunk, str):
+                result = await inbox.offer(42, send_notice=True)
+                assert result.accepted
+                return
+            events.append(chunk.metadata["content"])
+            if len(events) == 1:
+                raise RuntimeError("consumer failed")
+
+        stream = SuspendObjectStream(callback=callback)
+        inbox = InteractionInbox(stream)
+        await asyncio.wait_for(stream.yield_response("start"), timeout=1)
+        (item,) = inbox.take_all()
+        await inbox.flush_notices()
+        assert events == [42]
+        inbox.notify_consumed(item, "42")
+        await inbox.flush_notices()
+        assert events == [42, "42"]
+
+    async def test_chat_flushes_before_eof(self):
+        async def middleware(chat: ChatObject) -> None:
+            await chat.interaction.offer("last", send_notice=True)
+
+        chat = ChatObject(
+            train={"role": "system", "content": "system"},
+            user_input="hello",
+            session_id="notice-test",
+            config=AmritaConfig(),
+            middleware=middleware,
+        )
+        chat.begin()
+        chunks = [chunk async for chunk in chat.io_stream.get_response_generator()]
+        await chat
+        assert len(chunks) == 1
+        assert isinstance(chunks[0], MessageWithMetadata)
+        assert chunks[0].metadata["extra_type"] == "offered"
 
 
 class TestOfferRevoke:

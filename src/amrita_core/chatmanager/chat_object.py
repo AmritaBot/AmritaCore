@@ -675,6 +675,7 @@ class ChatObject:
                 self._is_done = True
                 # Reject later offers and release any parked stop waiter before closing the stream.
                 self._di_interaction.inbox.finish()
+                await self._di_interaction.inbox.flush_notices()
                 # Release the legacy peer reader here since immediate stop skips on_post_process.
                 strategy = getattr(self._di_loop, "strategy", None)
                 closer = getattr(strategy, "aclose_peer_input", None)

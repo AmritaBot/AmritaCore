@@ -438,13 +438,13 @@ class BaseReActAgentStrategy(AgentStrategy, ABC):
         for item in inbox.take_all():
             raw = item.content
             content = raw if isinstance(raw, (str, list)) else str(raw)
-            self.ctx.message.append(
-                Message(
-                    role="user",
-                    content=content,
-                    interaction_metadata=item.context_metadata(),
-                )
+            message = Message(
+                role="user",
+                content=content,
+                interaction_metadata=item.context_metadata(),
             )
+            self.ctx.message.append(message)
+            inbox.notify_consumed(item, message.content)
 
     async def drain_peer_input(self) -> None:
         """Deprecated compatibility alias for :meth:`drain_inbox`."""

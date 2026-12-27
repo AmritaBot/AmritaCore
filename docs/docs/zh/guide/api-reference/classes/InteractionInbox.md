@@ -17,7 +17,7 @@
 
 ## 方法
 
-### `await offer(content, *, source="user", metadata=None) -> OfferResult`
+### `await offer(content, *, source="user", metadata=None, send_notice=False) -> OfferResult`
 
 投递一条消息供下一次排空。
 
@@ -26,7 +26,24 @@
   （legacy ReAct）。
 - 运行结束后：`accepted=False`，`reason="no_active_run"`。
 
-`content` 为 `str` 时原样插入；其他值转成字符串。
+字符串和多模态列表会直接传给消息构造器，其他值转成字符串。
+
+自 1.9.0 起，可用 `await chat.interaction.offer("继续检查", send_notice=True)`
+为**这一条消息**开启通知。默认关闭，没有全局配置。开启后，输出流消费者会收到
+完整内容和调用方提供的元数据，请注意敏感信息。
+
+通知是 `content=""` 的 `MessageWithMetadata`。读取 `chunk.metadata`，
+筛选 `type == "interaction"`，按 `id` 关联事件。`extra_type` 的取值为：
+
+- `offered`：投递成功。被拒绝的消息不通知。
+- `replaced`：旧消息被替换。新消息独立决定是否发送 `offered`。
+- `revoked`：成功撤销。
+- `consumed`：内置 Agent 已将消息追加到上下文，不代表模型已收到。
+
+`InteractionMetadata` 包含 `source`、`content`、`metadata`、`created_at` 和
+`consumed_at`（仅消费时有值）。`consumed` 携带实际插入的内容。自定义策略在
+追加成功后调用 `inbox.notify_consumed(item, message.content)`；仅 `take_all()`
+不会触发通知。通知按序异步发送，队列满或发送失败时可能丢失，不影响投递。
 
 ### `await revoke(handle_id) -> RevokeStatus`
 

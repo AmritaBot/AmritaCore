@@ -19,7 +19,7 @@ this?" and "which one did revoke remove?" would stop having a single answer).
 
 ## Methods
 
-### `await offer(content, *, source="user", metadata=None) -> OfferResult`
+### `await offer(content, *, source="user", metadata=None, send_notice=False) -> OfferResult`
 
 Park one message for the next drain.
 
@@ -28,7 +28,26 @@ Park one message for the next drain.
   before the next round (legacy ReAct).
 - After the turn finished: `accepted=False`, `reason="no_active_run"`.
 
-`content` is inserted as-is when it is a `str`; other values are stringified.
+Strings and multimodal lists go directly to the message constructor. Other values are stringified.
+
+Since 1.9.0, `await chat.interaction.offer("Continue", send_notice=True)` opts
+**this input only** into notices. There is no global setting. This exposes the
+full input and caller metadata to output stream consumers.
+
+Notices are `MessageWithMetadata` chunks with empty outer `content`. Filter
+`chunk.metadata` by `type == "interaction"` and correlate by `id`. The
+`extra_type` identifies the event:
+
+- `offered`: accepted into the inbox. Rejected offers emit nothing.
+- `replaced`: the old input was displaced. The new input independently opts into `offered`.
+- `revoked`: successfully withdrawn.
+- `consumed`: appended to context by the built-in agent, not necessarily seen by the model.
+
+`InteractionMetadata` includes `source`, `content`, `metadata`, `created_at` and
+`consumed_at` (set only on consumption). `consumed` carries the actual inserted
+content. Custom strategies should call `inbox.notify_consumed(item, message.content)`
+after appending; `take_all()` alone does not emit it. Notices are asynchronous,
+ordered and best effort. Overflow or delivery failure does not undo the offer.
 
 ### `await revoke(handle_id) -> RevokeStatus`
 
