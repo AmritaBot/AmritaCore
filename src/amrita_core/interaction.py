@@ -27,6 +27,7 @@ import asyncio
 import time
 from collections import deque
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Any
@@ -35,6 +36,8 @@ from uuid import uuid4
 from amrita_sense.exceptions import StreamStateError
 from amrita_sense.logging import logger
 
+from amrita_core.contents import MessageMetadataPayload, MessageWithMetadata
+
 if TYPE_CHECKING:
     from amrita_sense.streaming import SuspendObjectStream
 
@@ -42,6 +45,7 @@ __all__ = [
     "DEFAULT_GRACEFUL_TIMEOUT",
     "MAX_BACKLOG",
     "InteractionInbox",
+    "InteractionMetadata",
     "InteractionSpec",
     "OfferResult",
     "PendingInput",
@@ -74,6 +78,17 @@ class RevokeStatus(str, Enum):
     TOO_LATE = "too_late"
 
 
+class InteractionMetadata(MessageMetadataPayload):
+    """Snapshot of one opted-in input, correlated by id across events."""
+
+    id: str
+    source: str
+    content: Any
+    metadata: dict[str, Any] | None
+    created_at: float
+    consumed_at: float | None
+
+
 @dataclass(frozen=True)
 class PendingInput:
     """One offered message."""
@@ -83,6 +98,7 @@ class PendingInput:
     source: str = "user"
     metadata: dict[str, Any] | None = None
     created_at: float = field(default_factory=time.time)
+    send_notice: bool = False
 
     def context_metadata(self) -> dict[str, Any]:
         """Metadata attached to the context message."""
@@ -175,6 +191,8 @@ class InteractionInbox:
         self._handle: PendingInput | None = None
         self._taken_ids: set[str] = set()
         self._backlog: deque[PendingInput] = deque(maxlen=MAX_BACKLOG)
+        self._notices: deque[InteractionMetadata] = deque()
+        self._notice_task: asyncio.Task[None] | None = None
 
         self._stop_mode: StopMode | None = None
         self._stop_requested = False
@@ -212,13 +230,21 @@ class InteractionInbox:
         *,
         source: str = "user",
         metadata: dict[str, Any] | None = None,
+        send_notice: bool = False,
     ) -> OfferResult:
-        """Park one message for the next drain, replacing any pending one."""
+        """Park one message, replacing any pending one.
+
+        Set send_notice to expose this input and its metadata on the output
+        stream when offered, replaced, revoked or inserted into context.
+        """
         handle = PendingInput(
             id=uuid4().hex,
             content=content,
             source=source,
-            metadata=metadata,
+            # Keep opted-in event metadata consistent with the context even if
+            # the caller later mutates the dictionary passed to offer().
+            metadata=deepcopy(metadata) if send_notice else metadata,
+            send_notice=send_notice,
         )
         async with self._lock:
             if self._finished:
@@ -229,12 +255,17 @@ class InteractionInbox:
                 return OfferResult(handle=handle, accepted=False, reason="stopping")
             replaced = self._handle
             self._handle = handle
+        if replaced is not None:
+            self._notice("replaced", replaced)
+        self._notice("offered", handle)
         return OfferResult(handle=handle, replaced=replaced)
 
     async def revoke(self, handle_id: str) -> RevokeStatus:
         async with self._lock:
             if self._handle is not None and self._handle.id == handle_id:
+                removed = self._handle
                 self._handle = None
+                self._notice("revoked", removed)
                 return RevokeStatus.REVOKED
             if handle_id in self._taken_ids:
                 return RevokeStatus.TOO_LATE
@@ -271,6 +302,61 @@ class InteractionInbox:
         while self._backlog:
             out.append(self._backlog.popleft())
         return out
+
+    def notify_consumed(self, item: PendingInput, content: Any) -> None:
+        """Report the actual message content only after a successful append."""
+        self._notice("consumed", item, content)
+
+    def _notice(self, event: str, item: PendingInput, content: Any = None) -> None:
+        if not item.send_notice or self._stream is None or self._finished:
+            return
+        if len(self._notices) >= MAX_BACKLOG:
+            logger.warning("Interaction notice backlog full; dropping notice")
+            return
+        consumed = event == "consumed"
+        try:
+            notice = InteractionMetadata(
+                type="interaction",
+                extra_type=event,
+                id=item.id,
+                source=item.source,
+                content=deepcopy(content if consumed else item.content),
+                metadata=deepcopy(item.metadata),
+                created_at=item.created_at,
+                consumed_at=time.time() if consumed else None,
+            )
+        except Exception:
+            logger.warning("Could not snapshot interaction notice")
+            return
+        # A stream callback can itself offer input. Never wait on its callback
+        # lock here; one sender preserves FIFO order and exits when idle.
+        self._notices.append(notice)
+        if self._notice_task is None or self._notice_task.done():
+            self._notice_task = asyncio.create_task(self._send_notices())
+
+    async def _send_notices(self) -> None:
+        assert self._stream is not None
+        while self._notices:
+            notice = self._notices.popleft()
+            try:
+                await self._stream.yield_response(MessageWithMetadata("", notice))
+            except Exception:
+                logger.warning("Could not deliver interaction notice")
+
+    async def flush_notices(self) -> None:
+        """Give pending notices a bounded chance to reach the stream before EOF."""
+        task = self._notice_task
+        if task is None or task.done():
+            return
+        try:
+            _, pending = await asyncio.wait({task}, timeout=1.0)
+        finally:
+            if not task.done():
+                task.cancel()
+                self._notices.clear()
+        if pending:
+            await asyncio.gather(task, return_exceptions=True)
+            logger.warning("Timed out flushing interaction notices")
 
     # Stopping
 

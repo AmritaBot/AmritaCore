@@ -675,28 +675,36 @@ class ChatObject:
                 self._is_done = True
                 # Reject later offers and release any parked stop waiter before closing the stream.
                 self._di_interaction.inbox.finish()
-                # Release the legacy peer reader here since immediate stop skips on_post_process.
-                strategy = getattr(self._di_loop, "strategy", None)
-                closer = getattr(strategy, "aclose_peer_input", None)
-                if callable(closer):
-                    try:
-                        await cast(Awaitable[Any], closer())
-                    except BaseException:  # cleanup must not mask the run result
-                        logger.opt(exception=True).debug(
-                            "Closing the legacy peer input failed"
-                        )
-                if self._di_resp.usage is not None:
-                    self._di_resp.extra_usage = self._di_resp.usage.extra_total
                 try:
-                    await self.io_stream.set_queue_done()  # Write a EOF to the queue
-                except TimeoutError:
-                    logger.warning(
-                        "Timeout while writing EOF to the queue, force overwrite."
-                    )
-                    self.io_stream._queue_done = True
-                self.end_at = datetime.now(utc)
-                self._chatman.release(self)
-                logger.debug("Chat event processing completed")
+                    await self._di_interaction.inbox.flush_notices()
+                finally:
+                    try:
+                        # Immediate stop skips on_post_process. Do not let a
+                        # cancelled flush skip the remaining stream cleanup.
+                        strategy = getattr(self._di_loop, "strategy", None)
+                        closer = getattr(strategy, "aclose_peer_input", None)
+                        if callable(closer):
+                            try:
+                                await cast(Awaitable[Any], closer())
+                            except BaseException:
+                                # Cleanup must not mask the run result.
+                                logger.opt(exception=True).debug(
+                                    "Closing the legacy peer input failed"
+                                )
+                        if self._di_resp.usage is not None:
+                            self._di_resp.extra_usage = self._di_resp.usage.extra_total
+                        try:
+                            # Write an EOF to the output queue.
+                            await self.io_stream.set_queue_done()
+                        except TimeoutError:
+                            logger.warning(
+                                "Timeout while writing EOF to the queue, force overwrite."
+                            )
+                            self.io_stream._queue_done = True
+                    finally:
+                        self.end_at = datetime.now(utc)
+                        self._chatman.release(self)
+                        logger.debug("Chat event processing completed")
 
         else:
             raise RuntimeError(

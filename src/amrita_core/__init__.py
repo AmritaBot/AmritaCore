@@ -72,6 +72,7 @@ from .hook.event import (
 from .hook.on import on_completion, on_event, on_precompletion
 from .interaction import (
     InteractionInbox,
+    InteractionMetadata,
     InteractionSpec,
     OfferResult,
     PendingInput,
@@ -195,6 +196,7 @@ __all__ = [
     "FunctionPropertySchema",
     "ImageOutput",
     "InteractionInbox",
+    "InteractionMetadata",
     "InteractionSpec",
     "LegacyBackend",
     "MCPClient",
