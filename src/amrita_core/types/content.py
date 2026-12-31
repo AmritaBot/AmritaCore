@@ -3,7 +3,7 @@ from __future__ import annotations
 import typing
 from abc import ABC
 from collections.abc import Sequence
-from typing import Generic, Literal
+from typing import Any, Generic, Literal, TypeVar, overload
 
 from pydantic import Field, model_validator
 
@@ -115,8 +115,18 @@ def register_content(cls: type[Content]):
 
 USER_INPUT = Sequence[Content] | str | None
 
+Any_T = TypeVar("Any_T", bound=Any)
 
-def coerce_content(value: object) -> object:
+
+@overload
+def coerce_content(value: list[Any]) -> list[Content]: ...
+
+
+@overload
+def coerce_content(value: Any_T) -> Any_T: ...
+
+
+def coerce_content(value: list[Any] | Any_T) -> list[Content] | Any_T:
     """Turn raw ``content`` dict items into registered ``Content`` models.
 
     ``Message`` and ``ToolResult`` share this path: with two copies, a newly
@@ -124,7 +134,7 @@ def coerce_content(value: object) -> object:
     """
     if not isinstance(value, list):
         return value
-    validated: list[object] = []
+    validated: list[Content] = []
     for item in value:
         if isinstance(item, dict):
             if "type" not in item:

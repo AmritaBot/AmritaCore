@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import time
 from contextvars import ContextVar, Token
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from typing_extensions import Self
 
@@ -81,7 +81,7 @@ class ResponseMetricsCollector:
         self._token = _active.set(self)
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(self, *_: object) -> None:
         assert self._token is not None
         _active.reset(self._token)
         self._token = None
@@ -108,7 +108,7 @@ class ResponseMetricsCollector:
         if self._first_ns is None:
             self._first_ns = self._last_ns
 
-    def mark_chunk(self, chunk: object) -> None:
+    def mark_chunk(self, chunk: Any) -> None:
         """Third-party text stream fallback; prefer an adapter timestamp."""
         if not self._marked and isinstance(chunk, str) and chunk:
             self.mark_output()

@@ -22,7 +22,7 @@ MCPTransportType = Literal["streamable", "sse", "stdio", "auto"]
 _USERINFO_RE = re.compile(r"(://)([^/@]+)@")
 
 
-def sanitize_mcp_target(target: object) -> str:
+def sanitize_mcp_target(target: Any) -> str:
     """Return a log-safe label for an MCP target, stripping URL credentials."""
     if isinstance(target, MCPServerSpec):
         return target.identifier

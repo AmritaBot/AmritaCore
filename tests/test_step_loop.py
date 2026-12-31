@@ -119,7 +119,7 @@ class TestAgentRunState:
         usage = type(
             "U", (), {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
         )()
-        budget.update(usage)
+        budget.update(usage)  # pyright: ignore[reportArgumentType]
         assert budget.prompt_tokens == 10
         assert budget.completion_tokens == 5
         assert budget.total_tokens == 15
@@ -1385,7 +1385,7 @@ class TestTokenBudget:
                 "U",
                 (),
                 {"prompt_tokens": 10**9, "completion_tokens": 0, "total_tokens": 0},
-            )()
+            )()  # pyright: ignore[reportArgumentType]
         )
         assert budget.exhausted is False
 
@@ -1397,7 +1397,7 @@ class TestTokenBudget:
                 "U",
                 (),
                 {"prompt_tokens": 10**9, "completion_tokens": 0, "total_tokens": 0},
-            )()
+            )()  # pyright: ignore[reportArgumentType]
         )
         assert budget.exhausted is False
         budget.reset()
@@ -1411,7 +1411,7 @@ class TestTokenBudget:
                 "U",
                 (),
                 {"prompt_tokens": 10**9, "completion_tokens": 0, "total_tokens": 0},
-            )()
+            )()  # pyright: ignore[reportArgumentType]
         )
         assert budget.exhausted is False
 
@@ -1422,7 +1422,7 @@ class TestTokenBudget:
                 "U",
                 (),
                 {"prompt_tokens": 50, "completion_tokens": 0, "total_tokens": 0},
-            )()
+            )()  # pyright: ignore[reportArgumentType]
         )
         assert budget.exhausted is False
         budget.update(
@@ -1430,7 +1430,7 @@ class TestTokenBudget:
                 "U",
                 (),
                 {"prompt_tokens": 50, "completion_tokens": 0, "total_tokens": 0},
-            )()
+            )()  # pyright: ignore[reportArgumentType]
         )
         assert budget.exhausted is True
 

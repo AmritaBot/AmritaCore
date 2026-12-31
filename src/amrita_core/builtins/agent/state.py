@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from pydantic import Field
 
 from amrita_core.types.base import BaseModel
+from amrita_core.types.response import UniResponseUsage
 
 if TYPE_CHECKING:
     from amrita_core.usage import SessionUsageProxy
@@ -75,8 +76,8 @@ class TokenBudget(BaseModel):
             return False
         return self.prompt_tokens >= self.budget
 
-    def update(self, usage: object | None) -> None:
-        """Accumulate tokens from a ``UniResponseUsage``-like object.
+    def update(self, usage: UniResponseUsage | None) -> None:
+        """Accumulate tokens from a ``UniResponseUsage``.
 
         A spend-style reading: calling this once per request adds the whole
         context again each time. Step windows must go through
