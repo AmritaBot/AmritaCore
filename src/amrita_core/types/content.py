@@ -115,19 +115,18 @@ def register_content(cls: type[Content]):
 
 USER_INPUT = Sequence[Content] | str | None
 
-Val_T = TypeVar("Val_T", bound=Any)
 Any_T = TypeVar("Any_T", bound=Any)
 
 
 @overload
-def coerce_content(value: list[Val_T]) -> list[Val_T]: ...
+def coerce_content(value: list[Any]) -> list[Content]: ...
 
 
 @overload
 def coerce_content(value: Any_T) -> Any_T: ...
 
 
-def coerce_content(value: list[Val_T] | Any_T) -> list[Content] | Any_T:
+def coerce_content(value: list[Any] | Any_T) -> list[Content] | Any_T:
     """Turn raw ``content`` dict items into registered ``Content`` models.
 
     ``Message`` and ``ToolResult`` share this path: with two copies, a newly
