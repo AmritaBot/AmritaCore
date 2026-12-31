@@ -68,7 +68,7 @@ def _extension_for(mime_type: str) -> str:
     return subtype or "bin"
 
 
-def _convert_block(block: object) -> Content | None:
+def _convert_block(block: Any) -> Content | None:
     """Convert one MCP content block into a framework ``Content`` block.
 
     MCP returns media as bare base64 plus a MIME type; the framework's

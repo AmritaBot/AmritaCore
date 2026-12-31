@@ -53,7 +53,7 @@ from amrita_core.types.tool import block_label_of_type, degraded_block_note
 from amrita_core.utils import model_dump
 
 
-def _anthropic_usage(u: object) -> UniResponseUsage[int]:
+def _anthropic_usage(u: Any) -> UniResponseUsage[int]:
     """Map Anthropic's usage onto the framework's usage model.
 
     Anthropic splits the prompt into three disjoint buckets: ``input_tokens``
@@ -102,7 +102,7 @@ def _fields(value: Any) -> dict[str, Any]:
     )
 
 
-def _string(value: object) -> str | None:
+def _string(value: Any) -> str | None:
     return value if isinstance(value, str) else None
 
 

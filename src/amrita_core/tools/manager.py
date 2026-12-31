@@ -324,7 +324,7 @@ def _parse_google_docstring(docstring: str | None) -> tuple[str, dict[str, str]]
     return func_desc, param_descriptions
 
 
-def _is_content_list(value: object) -> bool:
+def _is_content_list(value: Any) -> bool:
     """Whether a return value is a list of ``Content`` blocks (a multimodal tool result)."""
     return isinstance(value, list) and all(isinstance(i, Content) for i in value)
 
